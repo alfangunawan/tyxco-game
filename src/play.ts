@@ -76,7 +76,7 @@ export async function createPlay(world: World): Promise<Play> {
   const g: Session = {
     world, outside, rideWalls: new Collider([...obstacles, ...shops.map((s) => s.doorway)], [], water),
     input: new Input(window), follow: new FollowCamera(camera, canvas), minimap: new Minimap(ui, map), player, cast: new Cast(world.add),
-    menu: null as unknown as PauseMenu, story: new Story(CHAPTERS, fresh('')), name: '', playing: false, busy: 0,
+    menu: null as unknown as PauseMenu, story: new Story(CHAPTERS, fresh('')), name: '', playing: false, busy: 0, away: false,
     here: outside, room: null, mover: { pos: outside.walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 },
     seat: null, seatAt: null, focus: null, shot: null,
     bike: { pos: parked, heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }, riding: false,
@@ -401,13 +401,12 @@ export async function createPlay(world: World): Promise<Play> {
   }
   input.onMap = toggleMap
   // Pindah tab atau aplikasi saat kursor tidak terkunci tidak memunculkan menu, jadi motor dan mini-game dihentikan di sini.
-  let away = false
-  window.addEventListener('focus', () => { away = false })
+  window.addEventListener('focus', () => { g.away = false })
   window.addEventListener('blur', () => {
-    away = true
     mixer.pause(true)
     g.bike = { ...g.bike, speed: 0 }
     if (g.playing && !paused(g) && !g.talk && g.active?.running) showMenu()
+    g.away = true
   })
   input.onInteract = () => {
     if (g.retry) return g.retry()
@@ -435,7 +434,7 @@ export async function createPlay(world: World): Promise<Play> {
   /** Lagu diputar sekali di awal setiap misi, lalu tinggal suara sekitar. */
   const score = () => mixer.music(['malam', 'hujan'].includes(g.story.mission?.time ?? world.time()) ? 'malam' : 'santai')
   const listen = () => {
-    mixer.pause(away || g.menu.open)
+    mixer.pause(g.away || g.menu.open)
     motion.engine(g.riding ? g.bike.speed : null)
     if (g.playing) mixer.loop(latar({ time: world.time(), room: g.room, shop: Math.min(...shops.map((s) => distance(g.mover.pos, s.inside))), crowd: g.here.room?.audience?.visible ? 0.3 : 0, applause: applause() }))
   }

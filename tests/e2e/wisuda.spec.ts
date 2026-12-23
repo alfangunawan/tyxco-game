@@ -10,6 +10,8 @@ const credits = (page: Page) => page.getByRole('dialog', { name: 'Kredit' })
 const fase = (page: Page) => evaluate<string | null>(page, '__test.panggung().fase')
 const layar = (page: Page) => evaluate<{ lines: string[]; margin: number }>(page, '__test.screen()')
 
+const pindah = (page: Page, event: 'blur' | 'focus') => page.evaluate((name) => { window.dispatchEvent(new Event(name)) }, event)
+
 /** Dari depan gedung sampai duduk di baris depan. */
 async function duduk(page: Page) {
   await finishTalk(page)
@@ -100,6 +102,11 @@ test('panggilan maju sendiri; Esc di jalan ke panggung menghentikan semuanya; pi
   await maju(page, async () => (await dialog(page).innerText()).includes('Kami panggil satu per satu'))
   await page.keyboard.press('KeyE')
   await expect(dialog(page)).toContainText('Ario, Sarjana Komputer', { timeout: 15_000 })
+  // Pindah aplikasi: panggilannya menunggu, tidak lewat tanpa suara.
+  await pindah(page, 'blur')
+  await page.waitForTimeout(6_000)
+  await expect(dialog(page)).toContainText('Ario, Sarjana Komputer')
+  await pindah(page, 'focus')
   await expect(dialog(page)).toContainText('Jangan jatuh', { timeout: 8_000 })
   await expect(dialog(page)).toContainText('Danis, Sarjana Komputer', { timeout: 8_000 })
   await dipanggil(page)
@@ -248,6 +255,32 @@ test('album rusak: yang tidak terbaca dilewati tanpa layar kosong, dan putaranny
   await expect(reel(page).getByRole('img')).toHaveAccessibleName('Potret kenangan, Hari Wisuda')
   await expect(reel(page)).toBeHidden({ timeout: 15_000 })
   await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 20_000 }).toBe('Meja yang sama')
+})
+
+test('pindah aplikasi menghentikan putaran kenangan dan kredit, lalu lanjut dari tempatnya', async ({ page }) => {
+  await isiAlbum(page, Object.fromEntries((await potret(page, ['red', 'green'])).map((p, i) => [i, p])))
+  await resume(page, 8, 2, RATA, { julukan: 'Pejuang' })
+  await maju(page, async () => (await evaluate(page, '__test.step()')) === 'potret')
+  await expect(page.getByRole('img', { name: 'Potret kenangan, hari wisuda' })).toBeVisible({ timeout: 20_000 })
+  await page.keyboard.press('KeyE')
+  const maba = reel(page).getByRole('img', { name: 'Potret kenangan, Maba' })
+  await expect(maba).toBeVisible()
+  await pindah(page, 'blur')
+  await page.waitForTimeout(5_000)
+  await expect(maba).toBeVisible()
+  await pindah(page, 'focus')
+  await expect(maba).toBeHidden({ timeout: 6_000 })
+  await expect(reel(page).getByRole('img')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 20_000 }).toBe('Meja yang sama')
+  await maju(page, () => credits(page).isVisible())
+  const title = credits(page).getByRole('heading', { name: 'Perjalanan Mahasiswa' }), y = async () => (await title.boundingBox())!.y
+  await pindah(page, 'blur')
+  const before = await y()
+  await page.waitForTimeout(1_200)
+  expect(await y()).toBe(before)
+  await pindah(page, 'focus')
+  await expect.poll(y).toBeLessThan(before - 20)
 })
 
 test('kurangi gerak: kredit diam dan menunggu ditutup', async ({ page }) => {

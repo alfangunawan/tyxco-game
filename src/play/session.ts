@@ -81,6 +81,8 @@ export interface Session {
   playing: boolean
   /** Lebih dari nol selagi layar berganti; pemain dan mini-game berhenti. */
   busy: number
+  /** Pemain sedang di aplikasi atau tab lain. */
+  away: boolean
   here: Area
   room: RoomId | null
   mover: Mover
@@ -118,7 +120,7 @@ export function mode(g: Session): Mode {
   return g.seat ? 'duduk' : g.riding ? 'motor' : 'jalan'
 }
 /** Waktu permainan berhenti. */
-export const paused = (g: Session) => g.busy > 0 || g.menu.open || g.minimap.big
+export const paused = (g: Session) => g.away || g.busy > 0 || g.menu.open || g.minimap.big
 /** Pemain memegang kendali: tidak ada percakapan atau layar yang terbuka. */
 export const idle = (g: Session) => ['duduk', 'motor', 'jalan'].includes(mode(g))
 
