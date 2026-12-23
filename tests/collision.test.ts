@@ -35,3 +35,8 @@ test('jembatan bisa diseberangi, tetapi pemain tidak jatuh ke air di sampingnya'
   expect(c.blocked([10, 14], 0.35)).toBe(true)
   expect(c.move([-3, 4], [5, 4], 0.35)[0]).toBeLessThan(0)
 })
+test('jalan lebar di tepi kolam tidak menjadi jembatan', () => {
+  const pond: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]]
+  const c = new Collider([], [], { rings: [pond], bridges: [{ line: [[-5, -0.5], [25, -0.5]], width: 8 }] })
+  expect(c.blocked([10, 2], 0.35)).toBe(true)
+})

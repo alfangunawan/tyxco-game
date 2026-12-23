@@ -15,3 +15,4 @@ test('hasil bench memisahkan rata-rata dan 1% frame terlambat', () => {
   expect(r.avgFps).toBeCloseTo(96.2, 1)
   expect(r.low1Fps).toBe(20)
 })
+test('jeda panjang tidak menurunkan resolusi', () => expect(nextScale(1, 900)).toBe(1))

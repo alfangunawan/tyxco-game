@@ -1,3 +1,4 @@
+import { keepInWorld, WORLD } from '../src/map/places.ts'
 import { Collider } from '../src/player/collision.ts'
 import { Input, type InputState } from '../src/player/input.ts'
 import { nearestRoadPoint, step, type Mover } from '../src/player/movement.ts'
@@ -40,4 +41,14 @@ test('kehilangan fokus melepas semua tombol', () => {
 test('titik jalan terdekat', () => {
   const roads = [{ id: 1, kind: 'service', width: 4, line: [[0, 0], [10, 0]] as [number, number][] }]
   expect(nearestRoadPoint([4, 7], roads)).toEqual([4, 0])
+})
+test('tombol Cmd melepas semua tombol jalan', () => {
+  const t = new EventTarget(), i = new Input(t)
+  const key = (type: string, code: string) => t.dispatchEvent(Object.assign(new Event(type), { code }))
+  key('keydown', 'KeyW'); key('keydown', 'MetaLeft')
+  expect(i.state().z).toBe(0)
+})
+test('posisi di luar peta ditarik ke batas', () => {
+  expect(keepInWorld([5000, 0])).toEqual([WORLD.maxX, 0])
+  expect(keepInWorld([1, 2])).toEqual([1, 2])
 })

@@ -13,18 +13,24 @@ export class Hud {
   onChoice?: (index: number) => void
   private hint = el('petunjuk', 'E - Ngobrol')
   private box = el('dialog')
+  private notice = el('petunjuk klik', 'Klik layar untuk lanjut')
 
   constructor(root: HTMLElement) {
     this.root = root
-    this.hint.hidden = this.box.hidden = true
+    this.hint.hidden = this.box.hidden = this.notice.hidden = true
     this.box.setAttribute('role', 'dialog')
     this.box.setAttribute('aria-label', 'Percakapan')
     this.box.setAttribute('aria-live', 'polite')
-    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.box)
+    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.notice, this.box)
   }
 
   showHint(visible: boolean) {
     this.hint.hidden = !visible
+  }
+
+  /** Tampil bila browser menolak mengunci kursor, sehingga mouse belum menggerakkan kamera. */
+  askClick(visible: boolean) {
+    this.notice.hidden = !visible
   }
 
   showLine(line: Line | null) {

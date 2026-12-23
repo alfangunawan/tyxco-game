@@ -12,6 +12,8 @@ export class Input {
     target.addEventListener('keydown', (event) => {
       if (isTyping(event)) return
       const e = event as KeyboardEvent
+      // macOS tidak mengirim keyup untuk tombol yang dilepas saat Cmd ditahan.
+      if (e.metaKey || e.code.startsWith('Meta')) return this.held.clear()
       if (!e.repeat) {
         if (e.code === 'KeyE') this.onInteract?.()
         if (e.code === 'Escape') this.onMenu?.()

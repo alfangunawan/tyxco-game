@@ -1,0 +1,13 @@
+import type { P2 } from './types.ts'
+
+/** Nomor bangunan OSM untuk tempat penting di cerita. */
+export const PLACES = {
+  tult: 1257717375, rektorat: 197341486, conventionHall: 359378607, tanjakan: 409445351, wartegDanis: 405081607,
+} as const
+
+/** Batas gerak pemain, sedikit di dalam tepi tanah. */
+export const WORLD = { minX: -960, maxX: 960, minZ: -1070, maxZ: 1070 }
+
+export const keepInWorld = ([x, z]: P2): P2 => [
+  Math.min(WORLD.maxX, Math.max(WORLD.minX, x)), Math.min(WORLD.maxZ, Math.max(WORLD.minZ, z)),
+]

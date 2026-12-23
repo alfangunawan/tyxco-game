@@ -50,12 +50,12 @@ export class Collider {
     }
   }
 
-  /** Benar bila ruas a-b menyentuh salah satu bidang. */
+  /** Benar bila garis a-b masuk ke salah satu bidang. */
   private crosses(a: P2, b: P2): boolean {
     const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))
     for (let i = 0; i <= steps; i++) {
       const t = i / (steps || 1)
-      if (this.blocked([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 1)) return true
+      if (this.blocked([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 0)) return true
     }
     return false
   }

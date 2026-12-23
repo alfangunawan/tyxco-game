@@ -28,6 +28,8 @@ export const saveQuality = (q: Quality) => localStorage.setItem(STORAGE_KEY, q)
 
 /** Skala resolusi berikutnya, dari rata-rata lama frame (ms). */
 export function nextScale(scale: number, avgFrameMs: number): number {
+  // Rata-rata selama ini berarti tab sempat ditinggal, bukan gambar yang berat.
+  if (avgFrameMs > 200) return scale
   const next = avgFrameMs > 25 ? scale - 0.1 : avgFrameMs < 17.5 ? scale + 0.05 : scale
   return Math.min(1, Math.max(0.5, Math.round(next * 100) / 100))
 }

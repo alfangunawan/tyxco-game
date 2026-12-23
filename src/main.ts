@@ -64,21 +64,23 @@ async function start() {
   wall.vertexColors = true
   wall.normalScale.setScalar(0.6)
   addWindows(wall)
-  grass.color.setRGB(0.72, 1.02, 0.42)
+  // Tanpa tekstur, warna pengganti dipakai apa adanya.
+  if (grass.map) grass.color.setRGB(0.72, 1.02, 0.42)
   addVariation(grass, 0.7)
   addVariation(asphalt, 0.45)
   addVariation(paving, 0.4)
   const trim = concrete.clone()
   trim.side = THREE.DoubleSide
-  trim.color.setScalar(2)
-  concrete.color.setScalar(1.5)
+  if (concrete.map) {
+    trim.color.setScalar(2)
+    concrete.color.setScalar(1.5)
+  }
 
   const lakes = map.water.map((w) => createLake(w, w.id === DANAU_GALAU ? settings.reflection : 0, concrete))
   let time: TimeOfDay = 'siang'
   const setTime = async (t: TimeOfDay, seconds?: number) => {
-    await sky.set(t, seconds)
+    await sky.set(t, seconds, () => lakes.forEach((lake) => lake.setSun(t)))
     time = t
-    lakes.forEach((lake) => lake.setSun(t))
   }
   await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
@@ -139,10 +141,10 @@ async function start() {
   })
 
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
-  const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => {}) }
+  const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
   const arioDistance = () => Math.hypot(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
   const canTalk = () => playing && !talk && !menu.open && arioDistance() < TALK_DISTANCE
-  const showMenu = () => { menuShownAt = performance.now(); menu.show(); document.exitPointerLock() }
+  const showMenu = () => { menuShownAt = performance.now(); menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
   const refresh = () => {
     hud.showLine(talk?.current ?? null)
     if (talk && !talk.current) { talk = null; lock() }
@@ -157,6 +159,7 @@ async function start() {
     canvas.addEventListener('click', () => { if (playing && !talk && !menu.open) lock() })
     // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
     document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement) hud.askClick(false)
       if (!document.pointerLockElement && playing && !talk && !menu.open) showMenu()
     })
     menu.onClose = () => { if (!talk) lock() }

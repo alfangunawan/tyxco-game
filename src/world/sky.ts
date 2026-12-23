@@ -103,12 +103,13 @@ export function createSky(view: View) {
 
   return {
     preload: load,
-    /** Redupkan layar, ganti pencahayaan, lalu terangkan lagi. `seconds` 0 berarti langsung. */
-    async set(t: TimeOfDay, seconds = 1.5): Promise<void> {
+    /** Redupkan layar, ganti pencahayaan, lalu terangkan lagi. `seconds` 0 berarti langsung. `onApply` dipanggil saat gelap. */
+    async set(t: TimeOfDay, seconds = 1.5, onApply?: () => void): Promise<void> {
       const map = await load(t)
-      if (!seconds) return apply(t, map)
+      const change = () => { apply(t, map); onApply?.() }
+      if (!seconds) return change()
       await fade(1, seconds / 2)
-      apply(t, map)
+      change()
       await fade(0, seconds / 2)
     },
   }

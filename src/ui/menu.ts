@@ -57,6 +57,7 @@ export class StartScreen {
 export class PauseMenu {
   onClose?: () => void
   private screen = el('layar')
+  private road: HTMLButtonElement
 
   constructor(root: HTMLElement, quality: Quality, backToRoad: () => void) {
     const panel = el('panel'), row = el('baris')
@@ -65,9 +66,10 @@ export class PauseMenu {
       node.setAttribute('aria-pressed', String(q === quality))
       row.append(node)
     }
+    this.road = button('Kembali ke jalan terdekat', () => { backToRoad(); this.close() })
     panel.append(
       el('judul', 'Jeda', 'h1'), button('Lanjut', () => this.close()),
-      button('Kembali ke jalan terdekat', () => { backToRoad(); this.close() }),
+      this.road,
       el('isian', 'Grafis (halaman dimuat ulang)'), row,
     )
     this.screen.append(panel)
@@ -76,7 +78,10 @@ export class PauseMenu {
   }
 
   get open() { return !this.screen.hidden }
-  show() { this.screen.hidden = false }
+  show(canMove: boolean) {
+    this.road.disabled = !canMove
+    this.screen.hidden = false
+  }
   close() {
     if (!this.open) return
     this.screen.hidden = true

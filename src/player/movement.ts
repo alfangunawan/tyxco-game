@@ -1,3 +1,4 @@
+import { keepInWorld } from '../map/places.ts'
 import type { P2, Road } from '../map/types.ts'
 import { closest, type Collider } from './collision.ts'
 import type { InputState } from './input.ts'
@@ -29,7 +30,7 @@ export function step(m: Mover, i: InputState, camYaw: number, rawDt: number, c: 
   const sin = Math.sin(camYaw), cos = Math.cos(camYaw)
   const dir = moving ? Math.atan2(i.x * cos + i.z * sin, i.z * cos - i.x * sin) : m.heading
   const to: P2 = [m.pos[0] + Math.sin(dir) * speed * dt, m.pos[1] + Math.cos(dir) * speed * dt]
-  const pos = c.move(m.pos, to, RADIUS)
+  const pos = c.move(m.pos, keepInWorld(to), RADIUS)
   const actual = Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1]) / dt
   return { pos, heading: turnToward(m.heading, dir, TURN_RATE * dt), speed: Math.min(speed, actual) }
 }
