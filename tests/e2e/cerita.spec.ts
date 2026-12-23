@@ -127,9 +127,12 @@ test('tertinggal barisan bisa diulang atau dilanjutkan', async ({ page }) => {
   await evaluate(page, '__test.rush(40)')
   const again = page.getByRole('button', { name: /Coba lagi/ })
   await expect(again).toBeVisible({ timeout: 30_000 })
+  // Percepatan dimatikan dulu, supaya pertanyaannya tidak muncul lagi sebelum sempat diperiksa.
+  await evaluate(page, '__test.rush(1)')
   await page.keyboard.press('Digit1')
   await page.keyboard.press('KeyE')
   await expect(again).toBeHidden()
+  await evaluate(page, '__test.rush(40)')
   await expect(again).toBeVisible({ timeout: 30_000 })
   await page.keyboard.press('Digit2')
   await page.keyboard.press('KeyE')

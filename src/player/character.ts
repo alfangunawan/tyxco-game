@@ -31,6 +31,8 @@ export interface Character {
   ride(grip: Grip | null): void
   /** Duduk bersila di lantai; dipakai bersama gerak `sit`. */
   lounge(on: boolean): void
+  /** Mengangkat kedua tangan dan wajah; 1 setinggi-tingginya. */
+  raise(amount: number): void
   /** Memuat gerak yang ditunda. */
   loadRest(): Promise<void>
   /** Memakai atau melepas toga beserta topinya. */
@@ -131,7 +133,7 @@ export async function loadCharacter(name: string): Promise<Character> {
     capsule.position.y = 0.88
     capsule.castShadow = true
     object.add(capsule)
-    return { object, play() {}, gesture() {}, update() {}, ride() {}, lounge() {}, async loadRest() {}, toga() {}, tassel() {}, cap: null }
+    return { object, play() {}, gesture() {}, update() {}, ride() {}, lounge() {}, raise() {}, async loadRest() {}, toga() {}, tassel() {}, cap: null }
   }
 
   object.add(model)
@@ -206,7 +208,18 @@ export async function loadCharacter(name: string): Promise<Character> {
       if (toe) point(foot, toe, bend.set(-out, -0.12, 0.35).normalize().applyQuaternion(turn))
     }
   }
-  let low = false, gown: Toga | null = null
+  const head = bone('Head')
+  const handsUp = () => {
+    object.updateWorldMatrix(true, true)
+    object.getWorldQuaternion(turn)
+    for (const { part, i, bones: [upper, lower, tip] } of limbs) {
+      if (part !== 'hands' || !upper || !lower || !tip) continue
+      const out = i === 0 ? 1 : -1, high = object.localToWorld(target.set(out * 0.34, 2.02, 0.14)).clone()
+      reach(upper, lower, tip, tip.getWorldPosition(target).lerp(high, raised), bend.set(out, -0.2, 0.25).normalize().applyQuaternion(turn))
+    }
+    if (head) curl(head, turn, -0.38 * raised)
+  }
+  let low = false, raised = 0, gown: Toga | null = null
   const character: Character = {
     object,
     play(action) { current = action; pose() },
@@ -217,12 +230,14 @@ export async function loadCharacter(name: string): Promise<Character> {
       mixer.update(Math.min(dt, 0.1))
       if (grip) hold(grip)
       else if (low) crossLegs()
+      else if (raised) handsUp()
       if (gown?.on) gown.update()
     },
     ride(next) {
       grip = next
       if (!next) model.position.y = 0
     },
+    raise(amount) { raised = amount },
     lounge(on) {
       if (low && !on) model.position.y = 0
       low = on

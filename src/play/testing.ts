@@ -27,12 +27,13 @@ interface Parts {
   susun: Record<string, ReturnType<typeof createSusun>>
   antar: Record<string, ReturnType<typeof createAntar>>
   kuis: Record<string, ReturnType<typeof createKuis>>
+  tossed(): number
   update(dt: number): void
   enter(id: RoomId): Promise<void>
 }
 
 /** Jalan pintas untuk tes dan foto, hanya di mode dev. */
-export function exposeForTests(g: Session, { mixer, places, staging, barisan: line, panggung, susun, antar, kuis, update, enter }: Parts) {
+export function exposeForTests(g: Session, { mixer, places, staging, barisan: line, panggung, susun, antar, kuis, tossed, update, enter }: Parts) {
   const antaran = () => Object.values(antar).find((a) => a.state)
   const { world, outside, cast, follow } = g, { put, free, placeAt, shopOf } = places, { shops, ground } = world
   Object.assign(window, {
@@ -81,6 +82,8 @@ export function exposeForTests(g: Session, { mixer, places, staging, barisan: li
       gowned: () => ['pemain' as const, ...FRIENDS].filter((id) => (id === 'pemain' ? g.player.cap : cast.cap(id))),
       panggung: () => ({ fase: panggung.fase }),
       toRector: () => { const { pos, heading } = g.here.room!.spots.panggung; g.mover = { pos: [...pos], heading, speed: 0 } },
+      /** Tinggi topi terendah saat dilempar dan dipotret (m). */
+      tossed: () => tossed(),
       /** 0: kuncir topi pemain di kiri, 1: di kanan. */
       tassel: () => (g.player.cap ? (-0.75 - g.player.cap.children[1].rotation.y) / (Math.PI - 1.5) : null),
       /** Isi layar panggung, dan bagian lebarnya yang kosong di tepi tersempit. */

@@ -114,6 +114,8 @@ export class Cast {
     this.gowned = on
     for (const id of FRIENDS) this.people.get(id)?.character.toga(on)
   }
+  /** Semua yang tampil mengangkat tangan. */
+  raise(amount: number) { for (const p of this.people.values()) p.character.raise(amount) }
   cap(id: CastId): THREE.Object3D | null { return this.people.get(id)?.character.cap ?? null }
   tassel(id: CastId, side: Side) { this.people.get(id)?.character.tassel(side) }
 

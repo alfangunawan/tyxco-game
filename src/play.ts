@@ -19,6 +19,7 @@ import { ANGKUT, BERKAS, createAntar, KELAS } from './play/antar.ts'
 import { createKuis, LOMBA, UJIAN } from './play/kuis.ts'
 import { createBarisan } from './play/barisan.ts'
 import { createPanggung } from './play/panggung.ts'
+import { createToss, kenangan, kredit } from './play/ending.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
 import { change, distance, hold, idle, mode, paused, type Area, type Session, type World } from './play/session.ts'
@@ -28,7 +29,8 @@ import { exposeForTests } from './play/testing.ts'
 import { CHAPTERS } from './story/chapters.ts'
 import { Dialogue, type Script } from './story/dialogue.ts'
 import { menu as mealAt, type ShopId } from './story/makan.ts'
-import { addPhoto, fresh, store } from './story/save.ts'
+import { addPhoto, fresh, photos, store } from './story/save.ts'
+import { showCredits, showMemories } from './ui/ending.ts'
 import { MEAL_PRICE, type Effect } from './story/status.ts'
 import { FRIENDS, labelOf, LECTURERS, motorOpen, Story, type CastId, type GameId, type PlaceId, type Step } from './story/story.ts'
 import { PhoneScreen } from './ui/hp.ts'
@@ -53,6 +55,8 @@ const BOARD = { ...SHOP, shift: 0.3, back: 4.6, from: 1.6, aim: -1, up: 1.95 }
 /** Di depan bangku danau; kamera agak tinggi supaya airnya terlihat di antara mereka. */
 const SHORE = { ...FRONT, back: 3.4, eye: 1.9, ahead: 1 }
 const FRAMES: Partial<Record<PlaceId, typeof FRONT>> = { warteg: SHOP, tanjakan: BOARD, bangku: SHORE }
+/** Kamera agak mundur dan tinggi: topi yang dilempar masih masuk gambar, dan danau terlihat di belakang mereka. */
+const THROW = { ...FRONT, back: 3.9, from: 0.4, up: 1.95, eye: 2.6, ahead: -5 }
 /** Arah hadap di potret supaya latarnya di belakang; bawaannya selatan. */
 const FACING: Partial<Record<PlaceId, number>> = { sc: -Math.PI / 2, nanas: Math.PI / 2, bangku: BANGKU.heading + Math.PI }
 const STILL = { x: 0, z: 0, run: false }
@@ -88,7 +92,11 @@ export async function createPlay(world: World): Promise<Play> {
   cast.floor = (p) => g.here.floor.height(p)
 
   let menuShownAt = 0, ran = 0, afterTalk = () => {}
-  /** Menutup potret yang sedang ditampilkan. */
+  /** Topi toga yang sedang terbang. */
+  let toss: ReturnType<typeof createToss> | null = null, landed = () => {}, highest = 0, hideMotor = false
+  /** Potret terakhir, juga bila browser menolak menyimpannya. */
+  let latest: Record<number, string> = {}
+  /** Menutup potret, putaran kenangan, atau kredit yang sedang ditampilkan. */
   let closePhoto: (() => void) | null = null
   const phone = new PhoneScreen(ui)
   let onPhone = false
@@ -235,7 +243,15 @@ export async function createPlay(world: World): Promise<Play> {
       await (g.story.chapter === chapter ? begin() : openChapter())
     } else if (s?.kind === 'main') await games[s.game].start()
     else if (s?.kind === 'potret') await portrait(s)
-    else if (s?.kind === 'kenangan' || s?.kind === 'kredit') next()
+    else if (s?.kind === 'kenangan') {
+      const slides = kenangan({ ...photos(browserStorage()), ...latest }, CHAPTERS)
+      if (slides.length) { mixer.music('wisuda'); await closing((done) => showMemories(ui, slides, done)) }
+      next()
+    } else if (s?.kind === 'kredit') {
+      mixer.music('kredit')
+      await closing((done) => showCredits(ui, kredit(g.name, g.story.memory.julukan), done))
+      next()
+    }
   }
   /** Kartu bab menutupi layar selama teman dan ruangan dimuat. */
   const openChapter = async () => {
@@ -259,31 +275,51 @@ export async function createPlay(world: World): Promise<Play> {
     await begin()
   }
 
+  /** Layar penutup yang selesai sendiri atau dilewati dengan E. */
+  const closing = (show: (done: () => void) => () => void) => hold(g, async () => {
+    document.exitPointerLock()
+    await new Promise<void>((done) => { closePhoto = show(done) })
+    closePhoto = null
+  })
   /** Berjajar menghadap kamera, lalu dipotret. Di warung, di depan papan namanya. */
-  const portrait = ({ at: place, time = world.time(), sorak }: Extract<Step, { kind: 'potret' }>) => hold(g, async () => {
+  const portrait = ({ at: place, time = world.time(), sorak, lempar }: Extract<Step, { kind: 'potret' }>) => hold(g, async () => {
     const line = [...FRIENDS], shop = shopOf(place)
     await hud.dark(async () => {
       if (g.riding) getOff()
       if (time !== world.time()) await setTime(time, 0)
       if (g.room !== roomOf(place)) await places.arrive(place)
       const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : FACING[place] ?? 0
-      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), { shift, back, from, aim, up, eye: tall, ahead } = FRAMES[place] ?? FRONT
+      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), { shift, back, from, aim, up, eye: tall, ahead } = lempar ? THROW : FRAMES[place] ?? FRONT
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
       const at = (side: number, out: number): P2 => [cx + fz * (side + shift) + fx * (out + ahead), cz - fx * (side + shift) + fz * (out + ahead)]
       line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
       put(at(0, 0), facing)
-      cast.mood = new Map(sorak ? FRIENDS.map((id, i) => [id, i % 2 ? 'laugh' : 'cheer']) : [['danis', 'laugh'], ['ario', 'laugh']])
+      // Motor yang parkir di dekat danau tidak menghalangi foto wisuda.
+      hideMotor = !!lempar
+      cast.mood = new Map(lempar ? FRIENDS.map((id) => [id, 'laugh']) : sorak ? FRIENDS.map((id, i) => [id, i % 2 ? 'laugh' : 'cheer']) : [['danis', 'laugh'], ['ario', 'laugh']])
       const eye = at(from, back), look = at(aim, 0)
       g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
+    const caps = lempar ? [player.cap, ...FRIENDS.map((id) => cast.cap(id))].filter((c) => c !== null) : []
+    if (caps.length) {
+      mixer.once('sorak')
+      await new Promise<void>((done) => { landed = done; toss = createToss(scene, caps) })
+    }
     mixer.once('jepret')
     const jpeg = world.snapshot(), label = labelOf(g.story.chapter!).toLowerCase()
+    highest = Math.min(...caps.map((c) => new THREE.Box3().setFromObject(c).min.y - ground.height(g.mover.pos)))
+    toss?.stop()
+    toss = null
+    player.raise(0)
+    cast.raise(0)
+    latest = { [g.story.semesters]: jpeg }
     kept(addPhoto(g.story.semesters, jpeg, browserStorage()))
     document.exitPointerLock()
     await new Promise<void>((done) => { closePhoto = done; hud.showPhoto(jpeg, `Potret kenangan, ${label}`, done) })
     closePhoto = null
     hud.showPhoto(null)
+    hideMotor = false
     cast.mood = new Map()
     g.shot = null
   }).then(() => next())
@@ -465,13 +501,14 @@ export async function createPlay(world: World): Promise<Play> {
     else walk(dt)
     if (g.active?.running && !paused(g) && !g.talk) g.active.update(dt)
     for (const game of everyGame) if (!game.running) game.linger?.(dt)
-    motor.object.visible = !g.room && unlocked()
+    motor.object.visible = !g.room && unlocked() && !hideMotor
     motor.headlight(world.time() === 'malam', g.riding)
     if (!g.riding) showPlayer(dt)
     for (const o of g.here.room?.moving ?? []) o.rotation.y += dt * 9
     g.here.room?.crowd?.(dt, applause())
     staging.catchUp()
     listen()
+    if (toss) { toss.update(dt); player.raise(toss.lift); cast.raise(toss.lift); if (toss.peaked) landed() }
     const { shot, seat, room, playing } = g
     const host = s?.kind === 'ngobrol' && !g.talk ? cast.where(s.who) : null
     cast.update(dt, shot && !g.active ? [shot.eye.x, shot.eye.z] : g.mover.pos, host && distance(host, g.mover.pos) < WAVE_DISTANCE ? (s as { who: CastId }).who : null)
@@ -495,6 +532,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { mixer, places, staging, barisan, panggung, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { mixer, places, staging, barisan, panggung, tossed: () => highest, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

@@ -93,3 +93,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .sendiri { align-self: flex-end; background: #cfe6c4; }
 .kaki { display: grid; gap: 6px; padding: 10px 12px 14px; background: #d8d2c4; }
 .kaki .tombol { color: #f4f1e8; }
+.kenangan, .kredit { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; overflow: hidden; background: #0b0f0d; pointer-events: auto; }
+.kenangan .cetak { grid-area: 1 / 1; }
+.kenangan .cetak:nth-of-type(even) { rotate: 0.8deg; }
+.bingkai { overflow: hidden; }
+.kenangan .cetak img { width: min(1040px, 84vw, 118vh); }
+.kenangan .keterangan { font-size: 22px; }
+.kenangan > .tombol, .kredit > .tombol { position: absolute; left: 24px; bottom: 20px; }
+.gulungan { position: absolute; top: 0; left: 0; right: 0; display: grid; gap: 44px; justify-items: center; text-align: center; }
+.gulungan .judul { font-size: 44px; }
+.gulungan .kalimat { margin: 0; font-size: 20px; line-height: 1.7; }
+.golongan-kredit { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #f2c14e; }
+.gulungan .bagian:last-child { margin-top: 18vh; }
+.gulungan .bagian:last-child .kalimat:last-child { font-size: 30px; font-weight: 700; }
+.kredit.diam { overflow-y: auto; }
+.diam .gulungan { position: static; padding: 40px 24px 90px; gap: 26px; }
+.diam .gulungan .bagian:last-child { margin-top: 0; }
+.kredit.diam > .tombol { position: fixed; }

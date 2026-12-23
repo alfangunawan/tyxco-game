@@ -5,6 +5,8 @@ type Pos = [number, number]
 const RATA = { nilai: [3.4, 3.2, 3.3, 3.4, 3.1, 3.5, 3.4, 3.5], relasi: 40 }
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Percakapan' })
 const at = (page: Page) => evaluate<{ pos: Pos }>(page, '__test.player()').then((p) => p.pos)
+const reel = (page: Page) => page.getByRole('dialog', { name: 'Putaran kenangan' })
+const credits = (page: Page) => page.getByRole('dialog', { name: 'Kredit' })
 const fase = (page: Page) => evaluate<string | null>(page, '__test.panggung().fase')
 const layar = (page: Page) => evaluate<{ lines: string[]; margin: number }>(page, '__test.screen()')
 
@@ -29,10 +31,9 @@ async function maju(page: Page, until: () => Promise<boolean>) {
   let text = ''
   await expect.poll(async () => {
     if (await until()) return true
-    if (await dialog(page).isVisible()) {
-      text += await dialog(page).innerText()
-      await page.keyboard.press('KeyE')
-    }
+    if (await dialog(page).isVisible()) text += await dialog(page).innerText()
+    else if (!(await page.getByText('E - Duduk bareng').isVisible())) return false
+    await page.keyboard.press('KeyE')
     return false
   }, { timeout: 40_000, intervals: [30] }).toBe(true)
   return text
@@ -167,11 +168,15 @@ test('simpanan tahap 4 yang tamat melanjutkan ke hari wisuda sampai jelajah beba
   expect(await finishTalk(page)).toContain('nyasarnya bareng')
   await expect(page.getByRole('img', { name: 'Potret kenangan, hari wisuda' })).toBeVisible({ timeout: 20_000 })
   await page.keyboard.press('KeyE')
+  await expect(reel(page)).toBeVisible()
+  await page.keyboard.press('KeyE')
   await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 20_000 }).toBe('Meja yang sama')
   expect(await talkThrough(page)).toContain('saya yang bayar semuanya')
   const last = await finishTalk(page)
   expect(last).toContain('enam orang, satu meja')
   expect(last).toContain('Bos Founder')
+  await expect(credits(page)).toBeVisible()
+  await page.keyboard.press('KeyE')
   await expect(page.getByRole('heading', { name: 'Kampusnya masih di sini' })).toBeVisible({ timeout: 20_000 })
   await settled(page)
   expect(await evaluate(page, '[__test.room(), __test.step(), __test.mission()].join()')).toBe(',,')
@@ -183,4 +188,76 @@ test('simpanan tahap 4 yang tamat melanjutkan ke hari wisuda sampai jelajah beba
   await expect(page.getByRole('button', { name: 'Lanjut jelajah kampus' })).toBeVisible({ timeout: 60_000 })
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('simpanan')!))).toMatchObject({ bab: 9, misi: 0, pilihan: { julukan: 'Founder', kesan: 'tyxco' } })
   expect(errors).toEqual([])
+})
+
+/** Potret kecil yang sah, berbeda warna tiap bab. */
+const potret = (page: Page, colors: string[]) => page.evaluate((list) => list.map((c) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = 80; canvas.height = 45
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = c; ctx.fillRect(0, 0, 80, 45)
+  return canvas.toDataURL('image/jpeg')
+}), colors)
+const album = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('potret') ?? '{}') as Record<string, string>)
+const isiAlbum = (page: Page, data: Record<string, string>) => page.addInitScript((text) => { if (!localStorage.getItem('potret')) localStorage.setItem('potret', text) }, JSON.stringify(data))
+
+test('dari danau sampai jelajah bebas, hanya dengan keyboard; potret lama utuh dan pakaian kembali biasa', async ({ page }) => {
+  const errors = collectErrors(page), lama = Object.fromEntries((await potret(page, ['red', 'orange', 'gold', 'green', 'teal', 'blue', 'purple', 'brown'])).map((p, i) => [i, p]))
+  await isiAlbum(page, lama)
+  await resume(page, 8, 2, RATA, { julukan: 'Pejuang', kesan: 'tyxco' })
+  expect(await evaluate(page, '__test.tassel()')).toBeCloseTo(1)
+  await maju(page, async () => (await evaluate(page, '__test.step()')) === 'potret')
+  await expect(page.getByRole('img', { name: 'Potret kenangan, hari wisuda' })).toBeVisible({ timeout: 20_000 })
+  // Topinya di udara saat dipotret, lalu kembali ke kepala.
+  expect(await evaluate(page, '__test.tossed()')).toBeGreaterThan(2.6)
+  expect(await evaluate(page, '__test.gowned().length')).toBe(6)
+  const kini = await album(page)
+  expect(kini).toMatchObject(lama)
+  expect(kini[8]).toMatch(/^data:image\/jpeg/)
+  await page.keyboard.press('KeyE')
+  await expect(reel(page).getByRole('img', { name: 'Potret kenangan, Maba' })).toBeVisible()
+  await expect(page.getByText('© OpenStreetMap contributors')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect(reel(page)).toBeHidden()
+  await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 20_000 }).toBe('Meja yang sama')
+  await settled(page)
+  await expect(page.getByText('E - Duduk bareng')).toBeVisible()
+  const text = await maju(page, () => credits(page).isVisible())
+  expect(text).toContain('Buat yang paling lama berjuang')
+  expect(text).toContain('Cuma pulang dulu')
+  await expect(credits(page)).toContainText('Budi, Pejuang')
+  await expect(page.getByText('© OpenStreetMap contributors').last()).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect(page.getByRole('heading', { name: 'Kampusnya masih di sini' })).toBeVisible({ timeout: 20_000 })
+  await settled(page)
+  expect(await evaluate(page, '__test.gowned()')).toEqual([])
+  await page.reload()
+  await page.getByRole('button', { name: 'Lanjut jelajah kampus' }).click({ timeout: 60_000 })
+  await settled(page)
+  expect(await evaluate(page, '__test.gowned()')).toEqual([])
+  expect(await album(page)).toEqual(kini)
+  expect(errors).toEqual([])
+})
+
+test('album rusak: yang tidak terbaca dilewati tanpa layar kosong, dan putarannya selesai sendiri', async ({ page }) => {
+  await isiAlbum(page, { 1: 'rusak', 3: 'data:image/jpeg;base64,AAAA' })
+  await resume(page, 8, 2, RATA, { julukan: 'Pejuang' })
+  await maju(page, async () => (await evaluate(page, '__test.step()')) === 'potret')
+  await expect(page.getByRole('img', { name: 'Potret kenangan, hari wisuda' })).toBeVisible({ timeout: 20_000 })
+  await page.keyboard.press('KeyE')
+  await expect(reel(page).getByRole('img')).toHaveAccessibleName('Potret kenangan, Hari Wisuda')
+  await expect(reel(page)).toBeHidden({ timeout: 15_000 })
+  await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 20_000 }).toBe('Meja yang sama')
+})
+
+test('kurangi gerak: kredit diam dan menunggu ditutup', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await resume(page, 8, 3, RATA, { julukan: 'Aktivis' })
+  await maju(page, () => credits(page).isVisible())
+  const last = credits(page).getByText('Terima kasih sudah kuliah bareng.')
+  const before = await last.boundingBox()
+  await page.waitForTimeout(1200)
+  expect(await last.boundingBox()).toEqual(before)
+  await page.keyboard.press('KeyE')
+  await expect(page.getByRole('heading', { name: 'Kampusnya masih di sini' })).toBeVisible({ timeout: 20_000 })
 })
