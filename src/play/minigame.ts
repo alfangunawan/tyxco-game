@@ -37,7 +37,7 @@ export interface TalkOptions {
   memory?: Record<string, string>
   remember?(key: string, value: string): void
   /** Ditampilkan sebagai percakapan di layar HP. */
-  phone?: boolean
+  phone?: boolean; contact?: string
 }
 
 export interface GameContext {

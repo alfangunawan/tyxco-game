@@ -41,6 +41,7 @@ export function advance(a: Antar, at: Gerak, dt: number): Antar {
 /** Pengaruh ke nilai semester, dan yang diingat cerita. */
 export interface Hasil { nilai: number; ingat: Record<string, string> }
 export const hasilKelas = ({ state }: Antar): Hasil => (state === 'selesai' ? { nilai: 0.2, ingat: { kelas: 'tepat' } } : { nilai: 0, ingat: { kelas: 'telat' } })
+export const hasilBerkas = ({ state }: Antar): Hasil => (state === 'selesai' ? { nilai: 0.2, ingat: { berkas: 'tepat' } } : { nilai: 0, ingat: { berkas: 'telat' } })
 export const KARDUS = 3
 export const hasilAngkut = (a: Antar): Hasil =>
   ({ nilai: a.muatan * 0.1, ingat: { kardus: a.muatan === KARDUS ? 'utuh' : 'jatuh', pindahan: a.state === 'habis' ? 'telat' : 'tepat' } })

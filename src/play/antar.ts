@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { loadModel } from '../core/assets.ts'
-import { advance, hasilAngkut, hasilKelas, KARDUS, mulai, type Antar, type Hasil } from '../games/antar.ts'
+import { advance, hasilAngkut, hasilBerkas, hasilKelas, KARDUS, mulai, type Antar, type Hasil } from '../games/antar.ts'
 import type { P2 } from '../map/types.ts'
 import { ulangAngkut } from '../story/bab3.ts'
 import { ulangKelas } from '../story/bab4.ts'
+import { ulangBerkas } from '../story/bab6.ts'
 import type { Script } from '../story/dialogue.ts'
 import type { PlaceId } from '../story/story.ts'
 import { best, type GameContext, type MiniGame } from './minigame.ts'
@@ -19,6 +20,8 @@ interface Tugas {
   energi?: number
   /** Percakapan HP yang menawarkan mengulang; pilihan mengulang mengingat `ulang`. */
   ulang: Script
+  /** Nama kontak yang mengirim pesannya; tanpa itu grup circle. */
+  kontak?: string
   hasil(a: Antar): Hasil
   /** Hasil yang tidak perlu ditawari mengulang. */
   sempurna(a: Antar): boolean
@@ -30,6 +33,11 @@ export const ANGKUT: Tugas = {
 
 export const KELAS: Tugas = {
   dari: ({ jalan }) => (jalan === 'panitia' ? 'sc' : 'tult'), ke: ['kelas'], waktu: 180, energi: 40, ulang: ulangKelas, hasil: hasilKelas,
+  sempurna: (a) => a.state === 'selesai',
+}
+
+export const BERKAS: Tugas = {
+  dari: () => 'btp', ke: ['tult', 'rektorat', 'sc'], waktu: 300, ulang: ulangBerkas, kontak: 'Pak Surya', hasil: hasilBerkas,
   sempurna: (a) => a.state === 'selesai',
 }
 
@@ -90,7 +98,7 @@ export function createAntar({ g, places, change, converse, done, parkMotor }: Ga
     const finish = () => { const { nilai, ingat } = top!; done({ effect: { nilai }, remember: ingat }) }
     if (tugas.sempurna(a)) return finish()
     let again = false
-    converse(tugas.ulang, () => (again ? void begin() : finish()), { phone: true, memory: now.ingat, remember: () => { again = true } })
+    converse(tugas.ulang, () => (again ? void begin() : finish()), { phone: true, contact: tugas.kontak, memory: now.ingat, remember: () => { again = true } })
   }
   /** Titik terdekat yang belum didatangi. */
   const goal = (): P2 | null => {
@@ -126,7 +134,7 @@ export function createAntar({ g, places, change, converse, done, parkMotor }: Ga
       const spot = goal(), parts = [`Sisa ${clock(game.sisa)}`]
       if (tugas.muatan) parts.push(game.goyang > 0.45 ? 'Kardusnya goyang, pelan!' : `${game.muatan} kardus`)
       if (game.titik.length > 1) parts.push(`${game.sampai.filter(Boolean).length} dari ${game.titik.length} terkirim`)
-      else if (spot && g.riding && distance(g.mover.pos, spot) < 12) parts.push('Berhenti di sini')
+      if (spot && g.riding && distance(g.mover.pos, spot) < 12) parts.push('Berhenti di sini')
       return parts.join(' · ')
     },
   } satisfies MiniGame & Record<string, unknown>

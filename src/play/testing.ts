@@ -82,8 +82,8 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
       /** Mengubah keadaan antaran, misalnya sisa waktu atau muatan. */
       setAntar: (change: object) => { const a = antaran(); if (a) a.state = { ...a.state!, ...change } },
       /** Motor beserta penumpangnya, atau pemain saja, berhenti di tujuan antaran. */
-      toDrop: () => {
-        const at = antaran()?.goal()
+      toDrop: (i?: number) => {
+        const a = antaran(), at = i === undefined ? a?.goal() : a?.state?.titik[i]
         if (!at) return
         if (g.riding) g.bike = { ...g.bike, pos: g.rideWalls.nearestFree(at, 0.55), speed: 0 }
         g.mover = { ...g.mover, pos: g.riding ? g.bike.pos : free(at), speed: 0 }

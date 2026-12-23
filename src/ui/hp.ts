@@ -7,6 +7,7 @@ export class PhoneScreen {
   onChoice?: (index: number) => void
   private root: HTMLElement
   private phone = el('hp')
+  private title = el('grup')
   private log = el('pesan-pesan')
   private foot = el('kaki')
   private shown: Line | null = null
@@ -16,7 +17,7 @@ export class PhoneScreen {
     this.phone.setAttribute('role', 'dialog')
     this.phone.setAttribute('aria-label', 'Pesan')
     this.log.setAttribute('aria-live', 'polite')
-    this.phone.append(el('grup', 'Grup Tyxco'), this.log, this.foot)
+    this.phone.append(this.title, this.log, this.foot)
   }
 
   private bubble(who: string | null, text: string) {
@@ -32,10 +33,12 @@ export class PhoneScreen {
     return node
   }
 
-  show(line: Line | null) {
+  /** `contact`: pengirimnya; tanpa itu grup circle. */
+  show(line: Line | null, contact = 'Grup Tyxco') {
     if (line === this.shown) return
     this.shown = line
     if (!line) { this.phone.remove(); this.log.replaceChildren(); return }
+    this.title.textContent = contact
     if (!this.phone.isConnected) this.root.append(this.phone)
     this.foot.replaceChildren(...(line.choices
       ? line.choices.map((c, i) => this.button(`${i + 1}. ${c.text}`, () => this.onChoice?.(i)))

@@ -3,6 +3,7 @@ import { BAB2 } from '../src/story/bab2.ts'
 import { BAB3 } from '../src/story/bab3.ts'
 import { BAB4 } from '../src/story/bab4.ts'
 import { BAB5 } from '../src/story/bab5.ts'
+import { BAB6 } from '../src/story/bab6.ts'
 import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
@@ -82,6 +83,25 @@ test('bab 5: menang atau kalah, begadang memberi bantuan, dan semuanya sampai ak
   const last = all.map((r) => r.status.nilai[4])
   expect(Math.min(...last)).toBeCloseTo(3.2)
   expect(Math.max(...last)).toBeCloseTo(3.7)
+})
+test('bab 6: berkas dan reuni punya dua akhir masing-masing, dan semuanya sampai akhir', () => {
+  const all = playAll([BAB1, BAB2, BAB3, BAB4, BAB5, BAB6])
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(6)
+  }
+  expect(new Set(all.map((r) => `${r.memory.berkas} ${r.memory.reuni}`))).toEqual(new Set(['tepat awal', 'tepat belakangan', 'telat awal', 'telat belakangan']))
+  const last = all.map((r) => r.status.nilai[5])
+  expect(Math.min(...last)).toBeCloseTo(3.3)
+  expect(Math.max(...last)).toBeCloseTo(3.7)
+  const reuni = (kapan: string) => new Story([BAB6], { ...fresh('Budi'), misi: 1, pilihan: { reuni: kapan } }).place
+  expect([reuni('awal'), reuni('belakangan')]).toEqual(['sc', 'kos'])
+})
+test('sebelum reuni, makan hanya ditemani Danis atau sendirian', () => {
+  for (const shop of ['warteg', 'tanjakan'] as const) expect(menu(6, shop).with.filter((id) => id !== 'danis')).toEqual([])
+  const [magang, reuni] = BAB6.missions
+  expect(magang.steps.flatMap((s) => (s.kind === 'ngobrol' ? [s.who, ...s.with] : []))).toEqual(['surya'])
+  expect(reuni.steps.find((s) => s.kind === 'ngobrol')).toMatchObject({ at: 'tanjakan', with: expect.arrayContaining(['ario', 'danis', 'zharif', 'alifio']) })
 })
 test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
   const text = JSON.stringify(BAB2)

@@ -31,6 +31,12 @@ test.each(['tult', 'sc'] as const)('dari %s ke kelas cukup dikejar sambil lari',
   const path = route(SPOTS[from], DOORS.kelas), long = routeLength([SPOTS[from], ...path, DOORS.kelas])
   expect(long / RUN_SPEED).toBeLessThan(160)
 })
+test('tiga berkas bisa diantar tepat waktu tanpa ngebut', () => {
+  const whole = (a: P2, b: P2) => routeLength([a, ...route(a, b), b]), { btp, tult, rektorat, sc } = SPOTS
+  const orders = [[tult, rektorat, sc], [tult, sc, rektorat], [rektorat, tult, sc], [rektorat, sc, tult], [sc, tult, rektorat], [sc, rektorat, tult]]
+  const best = Math.min(...orders.map((stops) => stops.reduce((sum, p, i) => sum + whole(i ? stops[i - 1] : btp, p), 0)))
+  expect(best / 8 + 3 * 5).toBeLessThan(250)
+})
 test('rute ke titik yang sama tidak kosong dan tidak galat', () => {
   expect(route([38, -190], [38, -190]).length).toBeGreaterThan(0)
 })

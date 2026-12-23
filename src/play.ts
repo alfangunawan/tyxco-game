@@ -10,7 +10,7 @@ import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, WALK_SPEED } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride } from './player/riding.ts'
-import { ANGKUT, createAntar, KELAS } from './play/antar.ts'
+import { ANGKUT, BERKAS, createAntar, KELAS } from './play/antar.ts'
 import { createKuis, LOMBA } from './play/kuis.ts'
 import { createBarisan } from './play/barisan.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
@@ -39,6 +39,10 @@ const METERS_PER_ENERGY = 50
 /** Jeda antara dua obrolan di meja yang sama (ms). */
 const PAUSE = 900
 /** Arah hadap di potret supaya gedungnya di belakang; bawaannya selatan. */
+/** Kamera potret, dalam meter: geser barisan, jarak kamera, geser kamera, titik pandang, dan tingginya. */
+const FRONT = { shift: 0, back: 3.3, from: 0.3, aim: 0, up: 1.5 }
+/** Papan nama Tanjakan ada di kiri atas pintu, jadi kameranya mundur dan menoleh ke sana. */
+const BOARD = { shift: 0.3, back: 4.6, from: 1.6, aim: -1, up: 1.95 }
 const FACING: Partial<Record<PlaceId, number>> = { sc: -Math.PI / 2, nanas: Math.PI / 2 }
 const STILL = { x: 0, z: 0, run: false }
 
@@ -76,6 +80,8 @@ export async function createPlay(world: World): Promise<Play> {
   let closePhoto: (() => void) | null = null
   const phone = new PhoneScreen(ui)
   let onPhone = false
+  /** Nama kontak di layar HP. */
+  let contact: string | undefined
   const unlocked = () => !g.story.chapter || motorOpen(g.story.chapter.semester)
   let told = false
   /** Memberi tahu sekali saja bila browser menolak menyimpan. */
@@ -109,8 +115,9 @@ export async function createPlay(world: World): Promise<Play> {
 
   // --- Percakapan ---
 
-  const converse = (script: Script, done: () => void, { memory = g.story.memory, remember = (k, v) => g.story.remember(k, v), phone: chat = false }: TalkOptions = {}) => {
+  const converse = (script: Script, done: () => void, { memory = g.story.memory, remember = (k, v) => g.story.remember(k, v), phone: chat = false, contact: from }: TalkOptions = {}) => {
     onPhone = chat
+    contact = from
     g.talk = new Dialogue(script, 'mulai', { nama: g.name }, { relasi: g.story.status.relasi, memory })
     g.talk.onEffect = (e) => g.story.apply(e)
     g.talk.onRemember = remember
@@ -120,7 +127,7 @@ export async function createPlay(world: World): Promise<Play> {
   }
   const refresh = () => {
     const line = g.talk?.current ?? null
-    if (onPhone) phone.show(line)
+    if (onPhone) phone.show(line, contact)
     else hud.showLine(line)
     const speaker = line && !line.self ? [...FRIENDS, ...LECTURERS].find((id) => line.who.toLowerCase().split(' ').at(-1) === id) ?? null : null
     cast.speaker = speaker
@@ -151,7 +158,7 @@ export async function createPlay(world: World): Promise<Play> {
   }
   const openChat = () => {
     const s = g.story.step
-    if (s?.kind === 'pesan') converse(s.script, () => next(), { phone: true })
+    if (s?.kind === 'pesan') converse(s.script, () => next(), { phone: true, contact: s.dari })
   }
   /** Makan kapan saja di luar adegan cerita. */
   const haveMeal = async (at: ShopId) => {
@@ -171,8 +178,8 @@ export async function createPlay(world: World): Promise<Play> {
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi }
+  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), berkas = createAntar(context, BERKAS)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -233,14 +240,14 @@ export async function createPlay(world: World): Promise<Play> {
       if (time !== world.time()) await setTime(time, 0)
       if (g.room !== roomOf(place)) await places.arrive(place)
       const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : FACING[place] ?? 0
-      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0
+      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0, { shift, back, from, aim, up } = place === 'tanjakan' ? BOARD : FRONT
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
-      const at = (side: number, out: number): P2 => [cx + fz * side + fx * (out + ahead), cz - fx * side + fz * (out + ahead)]
+      const at = (side: number, out: number): P2 => [cx + fz * (side + shift) + fx * (out + ahead), cz - fx * (side + shift) + fz * (out + ahead)]
       line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
       put(at(0, 0), facing)
       cast.mood = new Map([['danis', 'laugh'], ['ario', 'laugh']])
-      const eye = at(0.3, 3.3), look = at(0, 0)
-      g.shot = { eye: new THREE.Vector3(eye[0], 1.5, eye[1]), look: new THREE.Vector3(look[0], shop ? 1.5 : 1.2, look[1]) }
+      const eye = at(from, back), look = at(aim, 0)
+      g.shot = { eye: new THREE.Vector3(eye[0], 1.5, eye[1]), look: new THREE.Vector3(look[0], shop ? up : 1.2, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
     const jpeg = world.snapshot(), { semester } = g.story.chapter!
@@ -437,6 +444,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut, kelas }, kuis: { presentasi }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut, kelas, berkas }, kuis: { presentasi }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

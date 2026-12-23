@@ -1,4 +1,4 @@
-import { advance, hasilAngkut, hasilKelas, mulai, type Antar } from '../src/games/antar.ts'
+import { hasilBerkas, advance, hasilAngkut, hasilKelas, mulai, type Antar } from '../src/games/antar.ts'
 import type { P2 } from '../src/map/types.ts'
 
 const FAR: P2 = [500, 0], diam = { pos: [0, 0] as P2, speed: 0, turn: 0, hit: false }
@@ -61,4 +61,9 @@ test('nilai angkut 0,1 tiap kardus, juga saat terlambat', () => {
 test('tidak telat menambah nilai 0,2', () => {
   expect(hasilKelas({ ...mulai([FAR], 180), state: 'selesai' })).toEqual({ nilai: 0.2, ingat: { kelas: 'tepat' } })
   expect(hasilKelas({ ...mulai([FAR], 180), state: 'habis' })).toEqual({ nilai: 0, ingat: { kelas: 'telat' } })
+})
+test('berkas tepat waktu menambah nilai; telat tidak mengurangi', () => {
+  const tiga = mulai([[0, 0], [50, 0], [100, 0]], 300)
+  expect(hasilBerkas({ ...tiga, state: 'selesai' })).toEqual({ nilai: 0.2, ingat: { berkas: 'tepat' } })
+  expect(hasilBerkas({ ...tiga, state: 'habis' })).toEqual({ nilai: 0, ingat: { berkas: 'telat' } })
 })

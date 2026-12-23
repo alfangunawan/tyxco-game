@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { collectErrors, evaluate, roam } from './helpers.ts'
+import { collectErrors, evaluate, roam, settled } from './helpers.ts'
 
 type Mover = { pos: [number, number] }
 const away = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -37,6 +37,8 @@ for (const broken of [false, true]) {
     if (!broken) {
       // "Kembali ke jalan terdekat" di dalam ruangan berarti kembali ke titik awal ruangan.
       await evaluate(page, '__test.teleport(0.6, 1)')
+      // Selama layar gelap Esc diabaikan.
+      await settled(page)
       await page.waitForTimeout(300)
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: /jalan terdekat/ }).click()

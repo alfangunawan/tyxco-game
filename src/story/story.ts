@@ -5,7 +5,7 @@ import { apply, type Effect, type Status } from './status.ts'
 
 export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi'
+export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas'
 export const LECTURERS: CastId[] = ['ratna', 'hendra', 'surya']
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
@@ -18,8 +18,8 @@ export type Step = { when?: Condition } & (
   | { kind: 'ambil'; at: PlaceId; text: string }
   /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. */
   | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
-  /** Percakapan di HP, di mana pun pemain berada. */
-  | { kind: 'pesan'; text: string; script: Script }
+  /** Percakapan di HP, di mana pun pemain berada; `dari` nama kontaknya, tanpa itu grup circle. */
+  | { kind: 'pesan'; dari?: string; text: string; script: Script }
   | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
   /** `time`: suasana di potret, bila berbeda dari misinya. */

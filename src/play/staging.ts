@@ -90,7 +90,10 @@ export function createStaging(g: Session, places: Places) {
 
   const canTalk = () => {
     const s = g.story.step
-    return s?.kind === 'ngobrol' && roomOf(s.at) === g.room && members().some((id) => { const p = cast.where(id); return p && distance(p, g.mover.pos) < TALK_DISTANCE })
+    if (s?.kind !== 'ngobrol' || roomOf(s.at) !== g.room) return false
+    // Di warung cukup masuk; mejanya bisa agak jauh dari pintu.
+    const shop = shopOf(s.at)
+    return (shop && distance(shop.inside, g.mover.pos) < TALK_DISTANCE) || members().some((id) => { const p = cast.where(id); return p && distance(p, g.mover.pos) < TALK_DISTANCE })
   }
   /** Pemain masuk ke lingkaran, dan kamera menyorot semuanya dari samping belakangnya. */
   const frame = () => {
