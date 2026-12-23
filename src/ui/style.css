@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; color: #f4f1e8; font: 16px/1.5 system-ui, sans-serif; }
+#game { display: block; position: fixed; inset: 0; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+.atribusi { position: absolute; right: 12px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+.gagal { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: #0e1210; }
