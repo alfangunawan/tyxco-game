@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { begin, collectErrors, evaluate } from './helpers.ts'
+import { collectErrors, evaluate, roam } from './helpers.ts'
 
 interface Bike { pos: [number, number]; speed: number }
 
 test('naik motor, ngebut, jeda, lalu turun', async ({ page }) => {
   const errors = collectErrors(page)
-  await begin(page)
+  await roam(page)
   // Jalan panjang yang lurus supaya tidak menabrak.
   await evaluate(page, '__test.openRoad(); __test.nearMotor()')
   await expect(page.getByText('E - Naik motor')).toBeVisible()
@@ -34,7 +34,7 @@ test('naik motor, ngebut, jeda, lalu turun', async ({ page }) => {
 
 test('peta besar terbuka dengan M dan tertutup dengan Esc', async ({ page }) => {
   const errors = collectErrors(page)
-  await begin(page)
+  await roam(page)
   await expect(page.getByRole('img', { name: 'Peta sekitar' })).toBeVisible()
   await page.keyboard.press('KeyM')
   const big = page.getByRole('img', { name: /Peta besar.*Tanjakan/ })
@@ -58,7 +58,7 @@ test('peta besar terbuka dengan M dan tertutup dengan Esc', async ({ page }) => 
 })
 
 test('motor berhenti saat pindah tab walau gas masih ditahan', async ({ page }) => {
-  await begin(page)
+  await roam(page)
   await evaluate(page, '__test.openRoad(); __test.nearMotor()')
   await page.keyboard.press('KeyE')
   await page.keyboard.down('KeyW')

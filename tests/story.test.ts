@@ -1,10 +1,10 @@
 import { fresh } from '../src/story/save.ts'
-import { Story, type Chapter } from '../src/story/story.ts'
+import { Story, type Chapter, type Step } from '../src/story/story.ts'
 
 const go = { kind: 'pergi', to: 'danau', text: 'Ke danau' } as const
 const CHAPTERS: Chapter[] = [
-  { title: 'Satu', semester: 1, start: { semester: 3 }, missions: [{ name: 'a', steps: [go, go] }, { name: 'b', steps: [go, go], effect: { nilai: 0.5 } }] },
-  { title: 'Dua', semester: 2, start: { semester: 2, uang: 100 }, missions: [{ name: 'c', steps: [go] }] },
+  { title: 'Satu', semester: 1, start: { semester: 3 }, missions: [{ name: 'a', at: 'danau', time: 'siang', steps: [go, go] }, { name: 'b', at: 'danau', time: 'siang', steps: [go, go], effect: { nilai: 0.5 } }] },
+  { title: 'Dua', semester: 2, start: { semester: 2, uang: 100 }, missions: [{ name: 'c', at: 'danau', time: 'siang', steps: [go] }] },
 ]
 
 test('muat ulang di tengah misi mengulang misi itu tanpa menggandakan status', () => {
@@ -39,6 +39,13 @@ test('sesudah bab terakhir tidak ada langkah, dan perubahan langsung ikut tersim
   a.apply({ uang: -50 })
   expect(a.toSave()).toMatchObject({ bab: 2, misi: 0, status: { uang: 550 } })
   expect(new Story(CHAPTERS, a.toSave()).step).toBeNull()
+})
+test('adegan berikutnya di misi ini diketahui lebih dulu', () => {
+  const talk: Step = { kind: 'ngobrol', who: 'ario', at: 'danau', with: [], text: 'x', script: {} }
+  const a = new Story([{ title: 'x', semester: 1, missions: [{ name: 'a', at: 'danau', time: 'siang', steps: [go, talk, go] }] }], fresh('Budi'))
+  expect(a.scene).toBe(talk)
+  a.finish(); a.finish()
+  expect(a.scene).toBeNull()
 })
 test('semester yang selesai dihitung untuk IPK', () => {
   const a = new Story(CHAPTERS, fresh('Budi'))

@@ -14,7 +14,8 @@ export type Step =
   | { kind: 'main'; game: 'barisan' | 'praktikum'; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
   | { kind: 'potret' }
-export interface Mission { name: string; steps: Step[]; effect?: Effect }
+/** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab. */
+export interface Mission { name: string; at: PlaceId; time: TimeOfDay; steps: Step[]; effect?: Effect }
 /** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */
 export interface Chapter { title: string; semester: number; start?: Effect; missions: Mission[] }
 
@@ -45,6 +46,11 @@ export class Story {
 
   apply(effect: Effect) { this.status = apply(this.status, effect) }
   remember(key: string, value: string) { this.memory[key] = value }
+
+  /** Percakapan berikutnya di misi ini, supaya temannya sudah menunggu di sana. */
+  get scene(): Extract<Step, { kind: 'ngobrol' }> | null {
+    return this.mission?.steps.slice(this.index).find((s) => s.kind === 'ngobrol') ?? null
+  }
 
   /** Menyelesaikan langkah sekarang. */
   finish(result?: Effect) {

@@ -3,8 +3,8 @@ import type { Effect } from './status.ts'
 /** Terpenuhi bila pilihan yang diingat bernilai `is`, atau relasi paling sedikit `relasi`. */
 export type Condition = { key: string; is: string } | { relasi: number }
 export interface Choice { text: string; next: string; effect?: Effect; remember?: [key: string, value: string] }
-/** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. */
-export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition }
+/** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. `laugh`: yang lain tertawa. `self`: diisi mesin bila pemain yang bicara. */
+export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition; laugh?: boolean; self?: boolean }
 export type Script = Record<string, Line>
 export interface Context { relasi: number; memory: Record<string, string> }
 
@@ -49,7 +49,7 @@ export class Dialogue {
     while (line && !this.holds(line.when)) line = line.next === undefined ? undefined : this.script[line.next]
     const fill = (text: string) => text.replaceAll('{nama}', () => this.vars.nama)
     this.current = line
-      ? { ...line, who: fill(line.who), text: fill(line.text), choices: line.choices?.map((c) => ({ ...c, text: fill(c.text) })) }
+      ? { ...line, self: line.who === '{nama}', who: fill(line.who), text: fill(line.text), choices: line.choices?.map((c) => ({ ...c, text: fill(c.text) })) }
       : null
   }
 }

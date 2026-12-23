@@ -1,11 +1,6 @@
-import { ario, arioLagi } from '../src/story/ario.ts'
 import { Dialogue, validate, type Script } from '../src/story/dialogue.ts'
 import type { Effect } from '../src/story/status.ts'
 
-test('naskah Ario utuh: tidak ada tujuan hilang atau baris tak terjangkau', () => {
-  expect(validate(ario, 'mulai')).toEqual([])
-  expect(validate(arioLagi, 'mulai')).toEqual([])
-})
 test('naskah rusak dilaporkan', () => {
   const s: Script = { a: { who: 'x', text: '', next: 'hilang' }, b: { who: 'x', text: '' } }
   expect(validate(s, 'a')).toHaveLength(2)
@@ -22,17 +17,6 @@ test('nama pemain masuk ke teks dan pilihan bercabang', () => {
 test('nama dengan tanda khusus tampil apa adanya', () => {
   const d = new Dialogue({ a: { who: '{nama}', text: '{nama} dan {nama}' } }, 'a', { nama: '$& <b>' })
   expect(d.current).toMatchObject({ who: '$& <b>', text: '$& <b> dan $& <b>' })
-})
-test('naskah Ario selesai lewat pilihan mana pun, tanpa menyebut Tyxco', () => {
-  for (const pick of [0, 1]) {
-    const d = new Dialogue(ario, 'mulai', { nama: 'Alfan' })
-    for (let i = 0; d.current && i < 50; i++) {
-      expect(d.current.text).not.toMatch(/tyxco/i)
-      if (d.current.choices) d.choose(pick)
-      else d.advance()
-    }
-    expect(d.current).toBeNull()
-  }
 })
 test('baris bersyarat dilewati, akibat pilihan dikirim sekali', () => {
   const script: Script = {

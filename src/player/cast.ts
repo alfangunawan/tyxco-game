@@ -18,9 +18,13 @@ interface Person {
   speed: number
 }
 
+const reach = (n: number) => Math.max(1.1, ((n + 1) * PERSONAL_SPACE) / (Math.PI * 2))
+/** Sisi lingkaran yang dikosongkan untuk pemain. */
+export const opening = (center: P2, facing: number, n: number): P2 => [center[0] + Math.sin(facing) * reach(n), center[1] + Math.cos(facing) * reach(n)]
+
 /** Tempat berdiri `n` teman mengelilingi `center`. Sisi `facing` dikosongkan untuk pemain; `free` menggeser tempat yang terhalang. */
 export function circle(center: P2, facing: number, n: number, free: (p: P2) => P2 = (p) => p): { pos: P2; heading: number }[] {
-  const radius = Math.max(1.1, ((n + 1) * PERSONAL_SPACE) / (Math.PI * 2))
+  const radius = reach(n)
   return Array.from({ length: n }, (_, k) => {
     const a = facing + ((k + 1) / (n + 1)) * Math.PI * 2
     const pos = free([center[0] + Math.sin(a) * radius, center[1] + Math.cos(a) * radius])
@@ -80,6 +84,7 @@ export class Cast {
     const p = this.people.get(id)
     if (!p) return
     p.shown = p.character.object.visible = false
+    p.path = []
   }
 
   hideAll() { for (const id of this.people.keys()) this.hide(id) }
@@ -93,6 +98,8 @@ export class Cast {
     const p = this.people.get(id)
     return p?.shown ? p.pos : null
   }
+
+  walking(id: CastId): boolean { return (this.people.get(id)?.path.length ?? 0) > 0 }
 
   /** Teman terdekat dalam jarak itu. */
   near(pos: P2, distance: number): CastId | null {

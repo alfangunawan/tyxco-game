@@ -33,6 +33,7 @@ export class Hud {
   private money = el('angka')
   private energy = meter('Energi')
   private bond = meter('Relasi')
+  private photo: HTMLElement | null = null
   private notice = el('petunjuk klik', 'Klik layar untuk lanjut')
 
   constructor(root: HTMLElement) {
@@ -59,12 +60,16 @@ export class Hud {
     if (speed !== null) this.speed.textContent = `${Math.round(Math.abs(speed) * 3.6)} km/jam`
   }
 
-  showObjective(semester: number, text: string | null) {
+  /** `far`: keterangan jarak di bawah tujuan. */
+  showObjective(semester: number, text: string | null, far = '') {
     this.goal.hidden = !text
-    const next = `${semester}|${text}`
+    const next = `${semester}|${text}|${far}`
     if (!text || this.goal.dataset.isi === next) return
     this.goal.dataset.isi = next
-    this.goal.replaceChildren(el('semester', `Semester ${semester}`), el('langkah', text))
+    const distance = el('jarak', far)
+    // Pembaca layar cukup mendengar tujuannya, bukan setiap perubahan jarak.
+    distance.setAttribute('aria-hidden', 'true')
+    this.goal.replaceChildren(el('semester', `Semester ${semester}`), el('langkah', text), ...(far ? [distance] : []))
   }
 
   /** IPK dihitung dari `semesters` semester yang sudah selesai. */
@@ -76,6 +81,22 @@ export class Hud {
     this.money.textContent = `Rp${s.uang}rb`
     this.energy.set(s.energi)
     this.bond.set(s.relasi)
+  }
+
+  /** Potret kenangan dalam bingkai; null menutupnya. */
+  showPhoto(jpeg: string | null, caption = '', onClose?: () => void) {
+    this.photo?.remove()
+    this.photo = null
+    if (!jpeg) return
+    const frame = el('potret'), card = el('cetak', '', 'figure'), image = document.createElement('img'), go = el('tombol', 'E - Lanjut', 'button')
+    image.src = jpeg
+    image.alt = caption
+    go.addEventListener('click', () => onClose?.())
+    card.append(image, el('keterangan', caption, 'figcaption'))
+    frame.append(card, go)
+    frame.animate([{ background: '#fff' }, { background: 'rgb(8 11 10 / 0.86)' }], 500)
+    this.root.append(frame)
+    this.photo = frame
   }
 
   /** Menggelapkan layar selama `work` dikerjakan. */

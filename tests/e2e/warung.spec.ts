@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { begin, collectErrors, evaluate } from './helpers.ts'
+import { collectErrors, evaluate, roam } from './helpers.ts'
 
 for (const [i, name] of ['Tanjakan', 'Warteg Danis'].entries()) {
   for (const broken of [false, true]) {
     test(`jalan kaki masuk ke ${name}${broken ? ' walau perabot gagal dimuat' : ''}`, async ({ page }) => {
       const errors = collectErrors(page)
       if (broken) await page.route('**/assets/perabot/**', (route) => route.abort())
-      await begin(page)
+      await roam(page)
       await evaluate(page, `__test.atShop(${i})`)
       expect(await evaluate(page, `__test.inShop(${i})`)).toBe(false)
       await page.keyboard.down('KeyW')

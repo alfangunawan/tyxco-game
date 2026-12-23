@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { begin, collectErrors, evaluate } from './helpers.ts'
+import { collectErrors, evaluate, roam } from './helpers.ts'
 
 type Mover = { pos: [number, number] }
 const away = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -8,7 +8,7 @@ for (const broken of [false, true]) {
   test(`masuk dan keluar kamar${broken ? ' walau perabot gagal dimuat' : ''}`, async ({ page }) => {
     const errors = collectErrors(page)
     if (broken) await page.route('**/assets/perabot/**', (route) => route.abort())
-    await begin(page)
+    await roam(page)
     const door = await evaluate<[number, number]>(page, `__test.atDoor('kamar')`)
     await expect(page.getByText('E - Masuk kamar')).toBeVisible()
     await page.keyboard.press('KeyE')

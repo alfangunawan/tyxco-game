@@ -8,7 +8,7 @@ import { PLACES } from './map/places.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
-import { ARIO, createPlay, START } from './play.ts'
+import { createPlay, START } from './play.ts'
 import { browserStorage } from './core/storage.ts'
 import { CHAPTERS } from './story/chapters.ts'
 import { load } from './story/save.ts'
@@ -108,7 +108,7 @@ async function start() {
   const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
   const signs = buildingSigns(map), lampsAt = lampSpots(map)
   const furniture = new Collider([...signs.map((s) => post(s.pos, 0.15)), ...lampsAt.map((p) => post(p, 0.12))])
-  const meeting = (p: P2) => [START, ARIO].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 6)
+  const meeting = (p: P2) => Math.hypot(p[0] - START[0], p[1] - START[1]) < 8
   const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9) || furniture.blocked(p, 3)
   const [cx, cz] = CAMPUS_CENTER, area = (r: number): P2[] => [[cx - r, cz - r], [cx + r, cz - r], [cx + r, cz + r], [cx - r, cz + r]]
   const trees = [...scatter(area(330), 900, treeBlocked, 5), ...scatter(area(900), 900, treeBlocked, 6)]
@@ -158,6 +158,16 @@ async function start() {
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
     free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
     time: () => time, setTime, preloadSky: (t) => void sky.preload(t), add: (o) => addToWorld(o, scene),
+    snapshot() {
+      // Gambar harus dibaca di tugas yang sama dengan saat digambar.
+      view.render(0)
+      const small = document.createElement('canvas')
+      small.width = 800
+      small.height = 450
+      const { width: w, height: h } = canvas, k = Math.max(800 / w, 450 / h)
+      small.getContext('2d')!.drawImage(canvas, (800 - w * k) / 2, (450 - h * k) / 2, w * k, h * k)
+      return small.toDataURL('image/jpeg', 0.85)
+    },
     indoors: (on) => { outdoors.visible = !on; sky.indoors(on) },
     paint: async () => {
       const [wall, floor, wood, cloth] = await Promise.all([

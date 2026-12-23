@@ -205,4 +205,14 @@ export async function loadCharacter(name: string): Promise<Character> {
 
 /** Orang banyak: salinan bergiliran dari karakter yang disebut. */
 export const crowd = (names: string[], count: number): Promise<Character[]> =>
-  Promise.all(Array.from({ length: count }, (_, k) => loadCharacter(names[k % names.length])))
+  Promise.all(Array.from({ length: count }, async (_, k) => {
+    const character = await loadCharacter(names[k % names.length])
+    // Salinan kedua memakai baju yang warnanya sedikit berbeda.
+    if (k >= names.length) character.object.traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh) || !Array.isArray(o.material)) return
+      const body = (o.material[0] as THREE.MeshStandardMaterial).clone()
+      body.color.setHSL((k * 0.27) % 1, 0.3, 0.72)
+      o.material = [body, ...o.material.slice(1)]
+    })
+    return character
+  }))
