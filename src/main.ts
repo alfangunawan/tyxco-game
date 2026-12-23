@@ -223,7 +223,10 @@ async function start() {
   }
   const refresh = () => {
     hud.showLine(talk?.current ?? null)
-    if (talk && !talk.current) { talk = null; lock() }
+    if (!talk || talk.current) return
+    talk = null
+    lock()
+    if (!met) { met = true; void setTime('sore') }
   }
   const advance = () => { if (!menu.open) { talk?.advance(); refresh() } }
   const choose = (i: number) => { if (talk && !menu.open) { talk.choose(i); refresh() } }
@@ -256,7 +259,6 @@ async function start() {
       if (canDismount()) return getOff()
       if (!canTalk()) return canMount() ? mount() : undefined
       talk = new Dialogue(met ? arioLagi : arioScript, 'mulai', { nama: name })
-      talk.onEvent = (e) => { met = true; void setTime(e) }
       if (!met) void sky.preload('sore')
       document.exitPointerLock()
       refresh()

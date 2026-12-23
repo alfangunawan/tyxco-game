@@ -1,38 +1,52 @@
-export type StoryEvent = 'sore'
-export interface Choice { text: string; next: string }
-/** `event` terjadi saat baris itu selesai dibaca. */
-export interface Line { who: string; text: string; next?: string; choices?: Choice[]; event?: StoryEvent }
+import type { Effect } from './status.ts'
+
+/** Terpenuhi bila pilihan yang diingat bernilai `is`, atau relasi paling sedikit `relasi`. */
+export type Condition = { key: string; is: string } | { relasi: number }
+export interface Choice { text: string; next: string; effect?: Effect; remember?: [key: string, value: string] }
+/** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. */
+export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition }
 export type Script = Record<string, Line>
+export interface Context { relasi: number; memory: Record<string, string> }
 
 export class Dialogue {
   current: Line | null = null
-  onEvent?: (e: StoryEvent) => void
+  onEffect?: (e: Effect) => void
+  onRemember?: (key: string, value: string) => void
   private script: Script
   private vars: { nama: string }
+  private context: Context
 
-  constructor(script: Script, start: string, vars: { nama: string }) {
+  constructor(script: Script, start: string, vars: { nama: string }, context: Context = { relasi: 0, memory: {} }) {
     this.script = script
     this.vars = vars
+    this.context = { relasi: context.relasi, memory: { ...context.memory } }
     this.go(start)
   }
 
   advance() {
-    if (this.current && !this.current.choices) this.leave(this.current.next)
+    if (this.current && !this.current.choices) this.go(this.current.next)
   }
 
   choose(index: number) {
     const choice = this.current?.choices?.[index]
-    if (choice) this.leave(choice.next)
+    if (!choice) return
+    if (choice.remember) {
+      const [key, value] = choice.remember
+      this.context.memory[key] = value
+      this.onRemember?.(key, value)
+    }
+    if (choice.effect) this.onEffect?.(choice.effect)
+    this.go(choice.next)
   }
 
-  private leave(next: string | undefined) {
-    const event = this.current?.event
-    this.go(next)
-    if (event) this.onEvent?.(event)
+  private holds(when: Condition | undefined): boolean {
+    if (!when) return true
+    return 'key' in when ? this.context.memory[when.key] === when.is : this.context.relasi >= when.relasi
   }
 
   private go(key: string | undefined) {
-    const line = key === undefined ? undefined : this.script[key]
+    let line = key === undefined ? undefined : this.script[key]
+    while (line && !this.holds(line.when)) line = line.next === undefined ? undefined : this.script[line.next]
     const fill = (text: string) => text.replaceAll('{nama}', () => this.vars.nama)
     this.current = line
       ? { ...line, who: fill(line.who), text: fill(line.text), choices: line.choices?.map((c) => ({ ...c, text: fill(c.text) })) }
@@ -40,7 +54,7 @@ export class Dialogue {
   }
 }
 
-/** Daftar kesalahan naskah: tujuan yang tidak ada dan baris yang tidak terjangkau. */
+/** Daftar kesalahan naskah: tujuan yang tidak ada, baris tak terjangkau, dan syarat tanpa lanjutan. */
 export function validate(script: Script, start: string): string[] {
   const problems: string[] = [], seen = new Set<string>(), queue = [start]
   while (queue.length) {
@@ -49,6 +63,7 @@ export function validate(script: Script, start: string): string[] {
     seen.add(key)
     const line = script[key]
     if (!line) { problems.push(`tujuan "${key}" tidak ada`); continue }
+    if (line.when && line.next === undefined) problems.push(`baris bersyarat "${key}" tidak punya lanjutan`)
     if (line.next !== undefined) queue.push(line.next)
     for (const c of line.choices ?? []) queue.push(c.next)
   }

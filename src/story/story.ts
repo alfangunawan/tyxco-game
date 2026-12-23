@@ -1,0 +1,72 @@
+import type { TimeOfDay } from '../world/sky.ts'
+import type { Script } from './dialogue.ts'
+import type { Save } from './save.ts'
+import { apply, type Effect, type Status } from './status.ts'
+
+export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan'
+export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan'
+export type Step =
+  /** `ride`: teks tombol untuk ikut rombongan lewat transisi singkat. */
+  | { kind: 'pergi'; to: PlaceId; text: string; ride?: string }
+  | { kind: 'ambil'; at: PlaceId; text: string }
+  /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. */
+  | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
+  | { kind: 'main'; game: 'barisan' | 'praktikum'; text: string }
+  | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
+  | { kind: 'potret' }
+export interface Mission { name: string; steps: Step[]; effect?: Effect }
+/** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */
+export interface Chapter { title: string; semester: number; start?: Effect; missions: Mission[] }
+
+/** Memajukan bab, misi, dan langkah. Tidak tahu apa pun tentang dunia 3D. */
+export class Story {
+  status: Status
+  memory: Record<string, string>
+  /** Dipanggil setelah sebuah misi selesai; saat yang tepat untuk menyimpan. */
+  onMission?: () => void
+  private chapters: Chapter[]
+  private save: Save
+  private index = 0
+
+  constructor(chapters: Chapter[], save: Save) {
+    this.chapters = chapters
+    this.save = structuredClone(save)
+    this.status = this.save.status
+    this.memory = { ...this.save.pilihan }
+    this.open()
+  }
+
+  get chapter(): Chapter | null { return this.chapters[this.save.bab] ?? null }
+  get mission(): Mission | null { return this.chapter?.missions[this.save.misi] ?? null }
+  get step(): Step | null { return this.mission?.steps[this.index] ?? null }
+  get objective(): string { const s = this.step; return s && 'text' in s ? s.text : '' }
+  /** Jumlah semester yang sudah selesai. */
+  get semesters(): number { return this.save.bab }
+
+  apply(effect: Effect) { this.status = apply(this.status, effect) }
+  remember(key: string, value: string) { this.memory[key] = value }
+
+  /** Menyelesaikan langkah sekarang. */
+  finish(result?: Effect) {
+    const { mission, chapter } = this
+    if (!mission || !chapter) return
+    if (result) this.apply(result)
+    if (++this.index < mission.steps.length) return
+    if (mission.effect) this.apply(mission.effect)
+    const last = this.save.misi + 1 >= chapter.missions.length
+    this.index = 0
+    this.save = { ...this.save, bab: this.save.bab + (last ? 1 : 0), misi: last ? 0 : this.save.misi + 1, status: this.status, pilihan: { ...this.memory } }
+    this.open()
+    this.onMission?.()
+  }
+
+  /** Keadaan di awal misi; di jelajah bebas, keadaan sekarang. */
+  toSave(): Save {
+    return structuredClone(this.chapter ? this.save : { ...this.save, status: this.status, pilihan: this.memory })
+  }
+
+  /** Simpanan dicatat sebelum bekal bab diberikan, jadi memuat ulang memberikannya tepat sekali. */
+  private open() {
+    if (this.chapter?.start && this.save.misi === 0) this.apply(this.chapter.start)
+  }
+}

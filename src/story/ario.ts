@@ -13,7 +13,7 @@ export const ario: Script = {
   galau: { who: 'Ario', text: 'Sekarang udah kenal satu. Yang paling ganteng lagi. Aman, kan?', next: 'ajak' },
   ajak: { who: 'Ario', text: 'Eh, lihat gedung di seberang danau itu? Yang ada kaca birunya. Itu Tokong Nanas, sepuluh lantai.', next: 'kuliah' },
   kuliah: { who: '{nama}', text: 'Kita bakal kuliah di situ?', next: 'yuk' },
-  yuk: { who: 'Ario', text: 'Iya! Yuk lihat dari dekat. Sore-sore gini paling bagus, apalagi pantulannya di air.', event: 'sore' },
+  yuk: { who: 'Ario', text: 'Iya! Yuk lihat dari dekat. Sore-sore gini paling bagus, apalagi pantulannya di air.' },
 }
 
 export const arioLagi: Script = {

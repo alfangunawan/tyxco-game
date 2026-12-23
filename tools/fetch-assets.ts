@@ -12,20 +12,23 @@ const run = promisify(execFile)
 interface Item { url: string; raw: string; out: string; size?: number; width?: number }
 const items: Item[] = []
 
-for (const [name, avatar, code] of [['pemain', 'Male_Adult_17', 'm022'], ['ario', 'Male_Adult_10', 'm024']]) {
+for (const [name, avatar, code, hair] of [
+  ['pemain', 'Male_Adult_17', 'm022', false], ['ario', 'Male_Adult_10', 'm024', true], ['danis', 'Male_Adult_01', 'm002', true],
+  ['zharif', 'Male_Adult_08', 'm014', true], ['alifio', 'Male_Adult_04', 'm006', true], ['fadhlan', 'Male_Adult_20', 'm027', false],
+] as const) {
   const base = `${ROCKETBOX}/Avatars/Adults/${avatar}`
   items.push({ url: `${base}/Export/${avatar}.fbx`, raw: `${name}/model.fbx`, out: `karakter/${name}/model.fbx` })
-  const parts = ['body_color', 'body_normal', 'head_color', 'head_normal', ...(name === 'ario' ? ['opacity_color'] : [])]
+  const parts = ['body_color', 'body_normal', 'head_color', 'head_normal', ...(hair ? ['opacity_color'] : [])]
   for (const part of parts) {
     items.push({
       url: `${base}/Textures/${code}_${part}.tga`, raw: `${name}/${part}.tga`,
-      out: `karakter/${name}/${part}.${part === 'opacity_color' ? 'png' : 'jpg'}`, width: part.endsWith('normal') ? 1024 : 2048,
+      out: `karakter/${name}/${part}.${part === 'opacity_color' ? 'png' : 'jpg'}`, width: part.endsWith('normal') || part === 'opacity_color' ? 1024 : 2048,
     })
   }
 }
 for (const [name, folder, file] of [
   ['idle', 'static', 'm_idle_breathe_01'], ['talk', 'static', 'm_gestic_talk_neutral_01'], ['wave', 'static', 'm_wave_01'],
-  ['sit', 'static', 'm_sit_chair_breathe_01'],
+  ['sit', 'static', 'm_sit_chair_breathe_01'], ['laugh', 'static', 'm_gestic_laugh_low'],
   ['walk', 'xy', 'm_walk_neutral'], ['run', 'xy', 'm_run_neutral'],
 ]) {
   items.push({ url: `${ROCKETBOX}/Animations/all_animations_max_motextr_${folder}/${file}.max.fbx`, raw: `gerak/${name}.fbx`, out: `gerak/${name}.fbx` })
@@ -38,7 +41,7 @@ const polyhaven = async (id: string): Promise<Files> => {
   return res.json() as Promise<Files>
 }
 const textures = ['asphalt_02', 'grass_ground', 'concrete_pavers_02', 'concrete_wall_006', 'clay_roof_tiles_02',
-  'corrugated_iron_02', 'floor_tiles_06', 'painted_plaster_wall']
+  'corrugated_iron_02', 'floor_tiles_06', 'painted_plaster_wall', 'cotton_jersey', 'ash_veneer']
 await Promise.all(textures.map(async (id) => {
   const files = await polyhaven(id)
   for (const [kind, short] of [['Diffuse', 'diff'], ['nor_gl', 'nor'], ['arm', 'arm']]) {
@@ -53,6 +56,7 @@ for (const id of ['kloofendal_48d_partly_cloudy_puresky', 'belfast_sunset_puresk
 for (const [id, dir, name] of [
   ['grass_medium_01', 'rumput', 'rumput'], ['street_lamp_01', 'perabot/lampu', 'model'],
   ['painted_wooden_bench', 'perabot/bangku', 'model'], ['wooden_table_02', 'perabot/meja', 'model'],
+  ['SchoolDesk_01', 'perabot/meja-kelas', 'model'], ['SchoolChair_01', 'perabot/kursi-kelas', 'model'], ['plastic_monobloc_chair_01', 'perabot/kursi-plastik', 'model'],
 ]) {
   const model = (await polyhaven(id)).gltf['1k'].gltf
   items.push({ url: model.url, size: model.size, raw: `${dir}/${name}.gltf`, out: `${dir}/${name}.gltf` })
