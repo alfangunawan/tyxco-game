@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 const BASE = '/assets'
@@ -57,4 +58,10 @@ export async function loadHdr(name: string): Promise<SkyMap | null> {
   }
   texture.mapping = THREE.EquirectangularReflectionMapping
   return { texture, sunAzimuth: (column / width) * Math.PI * 2 }
+}
+
+/** Model glTF, atau null bila gagal dimuat. */
+export async function loadModel(path: string): Promise<THREE.Group | null> {
+  const file = await tryLoad(path, () => new GLTFLoader().loadAsync(`${BASE}/${path}`))
+  return file?.scene ?? null
 }

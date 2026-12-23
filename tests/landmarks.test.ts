@@ -56,3 +56,25 @@ test('Convention Hall tidak tembus pandang dari depan, samping, dan belakang', (
     expect(hit([-35.4, -329.7], middle, y), `belakang ${y}`).toBeLessThan(30)
   }
 })
+test('semua asrama Tel-U memakai model asrama, asrama SMK tidak', () => {
+  const dorms = map.buildings.filter((b) => /^Asrama Put(ra|ri) /.test(b.name ?? ''))
+  expect(dorms.length).toBeGreaterThanOrEqual(18)
+  for (const b of dorms) expect(LANDMARKS.has(b.id), b.name).toBe(true)
+  for (const b of map.buildings) if (/SMK/.test(b.name ?? '')) expect(LANDMARKS.has(b.id)).toBe(false)
+})
+test('model asrama pas dengan denah yang miring', () => {
+  const b = map.buildings.find((x) => x.name === 'Asrama Putri Gedung D')!
+  const box = new THREE.Box3().setFromObject(LANDMARKS.get(b.id)!.create(b), true)
+  const xs = b.ring.map((p) => p[0]), zs = b.ring.map((p) => p[1])
+  for (const [got, want] of [[box.min.x, Math.min(...xs)], [box.max.x, Math.max(...xs)], [box.min.z, Math.min(...zs)], [box.max.z, Math.max(...zs)]]) {
+    expect(Math.abs(got - want)).toBeLessThan(2.6)
+  }
+  expect(box.max.y).toBeGreaterThan(15)
+  expect(box.max.y).toBeLessThan(21)
+})
+test('tangga darurat asrama tidak bisa ditembus', () => {
+  const b = map.buildings.find((x) => x.name === 'Asrama Putra Gedung 1')!
+  const c = new Collider(LANDMARKS.get(b.id)!.solids?.(b) ?? [b.ring])
+  // Ujung timur Gedung 1 berada di x sekitar -255,9; tangganya menjorok 1,4 m.
+  expect(c.blocked([-255.2, -436.4], 0)).toBe(true)
+})

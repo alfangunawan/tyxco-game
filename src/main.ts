@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import './ui/style.css'
 import { Bench, BENCH_SPOTS } from './bench.ts'
 import { savedQuality, settingsFor } from './core/quality.ts'
-import { loadPbr } from './core/assets.ts'
+import { loadModel, loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera } from './player/camera.ts'
@@ -23,6 +23,7 @@ import { createLake } from './world/lake.ts'
 import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
 import { buildPlants, scatter } from './world/plants.ts'
+import { buildingSigns, createLamps, createSigns, lampSpots } from './world/street.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
 
 const DANAU_GALAU = 196663971
@@ -96,16 +97,23 @@ async function start() {
   const narrow = new Collider([], map.roads.filter((r) => r.width <= 2).map((r) => r.line))
   const wide = new Collider([], map.roads.filter((r) => r.width > 2).map((r) => r.line))
   const onRoad = (p: P2, margin: number) => narrow.blocked(p, 1 + margin) || wide.blocked(p, 3 + margin)
+  const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
+  const signs = buildingSigns(map), lampsAt = lampSpots(map)
+  const furniture = new Collider([...signs.map((s) => post(s.pos, 0.15)), ...lampsAt.map((p) => post(p, 0.12))])
   const meeting = (p: P2) => [START, ARIO].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 6)
-  const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9)
+  const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9) || furniture.blocked(p, 3)
   const [cx, cz] = CAMPUS_CENTER, area = (r: number): P2[] => [[cx - r, cz - r], [cx + r, cz - r], [cx + r, cz + r], [cx - r, cz + r]]
   const trees = [...scatter(area(330), 900, treeBlocked, 5), ...scatter(area(900), 900, treeBlocked, 6)]
   const plants = await buildPlants(trees, settings.grass, (p) => collider.blocked(p, 1.8) || onRoad(p, 0.15))
 
+  const lamps = createLamps(lampsAt, await loadModel('perabot/lampu/model.gltf'))
+
   const world = [
+    createSigns(signs, wall),
+    lamps.group,
     buildGround(map, { grass, asphalt, paving }),
     buildBuildings(map.buildings, new Set(LANDMARKS.keys()), { wall, roof: tiles, trim }),
-    ...map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.create(b, wall) ?? []),
+    ...map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.create(b, wall, tiles) ?? []),
     plants.group,
     ...lakes.map((l) => l.group),
   ]
@@ -128,10 +136,9 @@ async function start() {
   camera.position.set(x, up, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
-  const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
   const arioAt = collider.nearestFree(ARIO, 0.8)
   const walls = new Collider(
-    [...solids, ...trees.map((t) => post(t, 0.3)), post(arioAt, 0.25)], [],
+    [...solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)), post(arioAt, 0.25)], [],
     { rings: waters, bridges: map.roads },
   )
   const input = new Input(window)
@@ -276,6 +283,7 @@ async function start() {
       follow.update(eye, dt, buildings)
     }
     plants.update(camera.position)
+    lamps.update(camera.position)
     lakes.forEach((lake) => lake.update(dt))
     view.render(dt)
     if (document.body.dataset.ready !== '1') {
