@@ -6,17 +6,11 @@ import { loadModel, loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
 import { PLACES } from './map/places.ts'
 import type { MapData, P2 } from './map/types.ts'
-import { FollowCamera } from './player/camera.ts'
 import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
-import { Input } from './player/input.ts'
-import { nearestRoadPoint, RADIUS, step, turnToward, type Mover } from './player/movement.ts'
-import { dismount, MAX_SPEED, ride, type Rider } from './player/riding.ts'
-import { ario as arioScript, arioLagi } from './story/ario.ts'
-import { Dialogue } from './story/dialogue.ts'
+import { ARIO, createPlay, START } from './play.ts'
 import { Hud } from './ui/hud.ts'
-import { PauseMenu, StartScreen } from './ui/menu.ts'
-import { Minimap } from './ui/minimap.ts'
+import { StartScreen } from './ui/menu.ts'
 import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
@@ -32,15 +26,6 @@ import { createSky, type TimeOfDay } from './world/sky.ts'
 const DANAU_GALAU = 196663971
 /** Pusat kampus [x, z], tempat pohon paling rapat. */
 const CAMPUS_CENTER: P2 = [-100, -170]
-/** Tepi selatan Danau Galau, menghadap air. */
-const START: P2 = [38, -186]
-const ARIO: P2 = [32, -193]
-const TALK_DISTANCE = 2.5
-const MOUNT_DISTANCE = 2
-/** Turun hanya boleh saat hampir berhenti (m/s). */
-const DISMOUNT_SPEED = 1
-const WAVE_DISTANCE = 14
-const STILL = { x: 0, z: 0, run: false }
 const params = new URLSearchParams(location.search)
 const ui = document.querySelector<HTMLElement>('#ui')!
 const hud = new Hud(ui)
@@ -159,116 +144,19 @@ async function start() {
   camera.position.set(x, up, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
-  const arioAt = collider.nearestFree(ARIO, 0.8)
   const obstacles = [
-    ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)), post(arioAt, 0.25),
+    ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)),
   ]
-  const water = { rings: waters, bridges: map.roads }
-  const walls = new Collider(obstacles, [], water)
-  /** Motor tidak boleh masuk lewat pintu warung. */
-  const rideWalls = new Collider([...obstacles, ...shops.map((s) => s.doorway)], [], water)
-  const input = new Input(window)
-  const follow = new FollowCamera(camera, canvas)
-  let mover: Mover = { pos: walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 }
-  let playing = false, met = false, name = '', menuShownAt = 0
-  let talk: Dialogue | null = null
-  let riding = false
-  const parked = walls.nearestFree(nearestRoadPoint([START[0] + 4, START[1] + 3], map.roads), 0.6)
-  let bike: Rider = { pos: parked, heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }
   const motor = createMotor()
-  motor.update(bike, 0)
-  const [player, friend] = photo ? [] : await Promise.all([loadCharacter('pemain'), loadCharacter('ario')])
-  const minimap = photo ? null : new Minimap(ui, map)
-  const menu = new PauseMenu(ui, quality, () => {
-    const from = riding ? bike.pos : mover.pos
-    const pos = (riding ? rideWalls : walls).nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
-    if (riding) bike = { ...bike, pos, speed: 0 }
-    mover = { ...mover, pos, speed: 0 }
+  const play = startScreen && await createPlay({
+    map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
+    free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
+    time: () => time, setTime, preloadSky: (t) => void sky.preload(t), add: addToWorld,
   })
-
-  // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
-  const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
-  const arioDistance = () => Math.hypot(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
-  const paused = () => menu.open || minimap?.big === true
-  const canTalk = () => playing && !talk && !riding && !paused() && arioDistance() < TALK_DISTANCE
-  const canMount = () => playing && !talk && !paused() && !riding && Math.hypot(mover.pos[0] - bike.pos[0], mover.pos[1] - bike.pos[1]) < MOUNT_DISTANCE
-  const canDismount = () => riding && !paused() && Math.abs(bike.speed) < DISMOUNT_SPEED
-  const mount = () => {
-    if (!player) return
-    riding = true
-    motor.seat.add(player.object)
-    player.object.position.set(0, 0, 0)
-    player.object.rotation.set(0, 0, 0)
-    player.play('sit')
-    player.ride(motor.grip)
-    follow.reach = 5
-  }
-  const getOff = () => {
-    if (!player) return
-    riding = false
-    bike = { ...bike, speed: 0, lean: 0 }
-    mover = { pos: dismount(bike, walls), heading: bike.heading, speed: 0 }
-    scene.add(player.object)
-    player.ride(null)
-    follow.reach = 3.2
-  }
-  const showMenu = () => { menuShownAt = performance.now(); bike = { ...bike, speed: 0 }; menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
-  const toggleMap = () => {
-    if (!minimap || !playing || talk || menu.open) return
-    minimap.toggleBig()
-    if (!minimap.big) return lock()
-    bike = { ...bike, speed: 0 }
-    hud.askClick(false)
-    document.exitPointerLock()
-  }
-  const refresh = () => {
-    hud.showLine(talk?.current ?? null)
-    if (!talk || talk.current) return
-    talk = null
-    lock()
-    if (!met) { met = true; void setTime('sore') }
-  }
-  const advance = () => { if (!menu.open) { talk?.advance(); refresh() } }
-  const choose = (i: number) => { if (talk && !menu.open) { talk.choose(i); refresh() } }
-
-  if (player && friend) {
-    addToWorld(player.object)
-    addToWorld(friend.object)
-    addToWorld(motor.object)
-    friend.object.position.set(arioAt[0], 0, arioAt[1])
-    canvas.addEventListener('click', () => { if (playing && !talk && !paused()) lock() })
-    // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
-    document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement) hud.askClick(false)
-      if (!document.pointerLockElement && playing && !talk && !paused()) showMenu()
-    })
-    menu.onClose = () => { if (!talk) lock() }
-    hud.onAdvance = advance
-    hud.onChoice = input.onChoice = choose
-    input.onMenu = () => {
-      if (!playing) return
-      if (minimap?.big) return toggleMap()
-      if (!menu.open) showMenu()
-      else if (performance.now() - menuShownAt > 300) menu.close()
-    }
-    input.onMap = toggleMap
-    // Pindah tab saat kursor tidak terkunci tidak memunculkan menu, jadi motor dihentikan di sini.
-    window.addEventListener('blur', () => { bike = { ...bike, speed: 0 } })
-    input.onInteract = () => {
-      if (talk) return advance()
-      if (canDismount()) return getOff()
-      if (!canTalk()) return canMount() ? mount() : undefined
-      talk = new Dialogue(met ? arioLagi : arioScript, 'mulai', { nama: name })
-      if (!met) void sky.preload('sore')
-      document.exitPointerLock()
-      refresh()
-    }
-    void startScreen!.started.then((chosen) => { name = chosen; playing = true; lock() })
-  }
 
   // Tidak dibutuhkan di detik pertama, jadi tidak menahan tombol Mulai.
   const loadLater = async () => {
-    void friend?.loadRest()
+    void play?.loadRest()
     const model = await loadModel('perabot/lampu/model.gltf')
     if (!model) return
     lamps.detail(model)
@@ -281,7 +169,6 @@ async function start() {
   let bench = params.has('bench') ? new Bench() : null
   if (bench) view.autoScale = false
 
-  const eye = new THREE.Vector3()
   let last = performance.now()
   view.renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, now - last) / 1000
@@ -293,46 +180,9 @@ async function start() {
       models.player.object.position.set(px, 0, pz)
       models.player.play('walk')
       models.player.update(dt, 1.4)
-      motor.update({ ...bike, pos: at(4.5, 1) }, dt)
+      motor.update({ pos: at(4.5, 1), heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }, dt)
     }
-    if (player && friend) {
-      const controls = playing && !talk && !paused() ? input.state() : STILL
-      if (riding) {
-        bike = ride(bike, controls, dt, rideWalls)
-        mover = { pos: bike.pos, heading: bike.heading, speed: 0 }
-        motor.update(bike, dt)
-        motor.object.position.y = ground.height(bike.pos)
-        player.update(dt)
-        if (Math.abs(bike.speed) > 1) follow.settle(bike.heading, dt)
-      } else {
-        mover = step(mover, controls, follow.yaw, dt, walls)
-        // Motor yang parkir mendorong pemain ke samping, bukan ditembus.
-        const dx = mover.pos[0] - bike.pos[0], dz = mover.pos[1] - bike.pos[1], away = Math.hypot(dx, dz)
-        if (away < 0.6 && away > 1e-3) mover.pos = walls.move(mover.pos, [bike.pos[0] + (dx / away) * 0.6, bike.pos[1] + (dz / away) * 0.6], RADIUS)
-      }
-      const toPlayer = Math.atan2(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
-      if (!riding) {
-        if (talk) mover.heading = turnToward(mover.heading, toPlayer + Math.PI, dt * 6)
-        player.object.position.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
-        player.object.rotation.y = mover.heading
-        player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
-        player.update(dt, mover.speed)
-      }
-      friend.object.rotation.y = turnToward(friend.object.rotation.y, toPlayer, dt * 4)
-      friend.play(talk ? 'talk' : !met && arioDistance() < WAVE_DISTANCE ? 'wave' : 'idle')
-      friend.update(dt)
-      hud.showHint(canTalk() ? 'E - Ngobrol' : canMount() ? 'E - Naik motor' : canDismount() ? 'E - Turun' : null)
-      hud.showSpeed(riding ? bike.speed : null)
-      const fov = riding ? 60 + 8 * Math.max(0, bike.speed / MAX_SPEED) : 60
-      if (Math.abs(fov - camera.fov) > 0.05) {
-        camera.fov += (fov - camera.fov) * Math.min(1, dt * 3)
-        camera.updateProjectionMatrix()
-        view.csm.updateFrustums()
-      }
-      if (playing) minimap?.update(mover.pos, mover.heading, bike.pos)
-      eye.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
-      follow.update(eye, dt, buildings, ground)
-    }
+    play?.update(dt)
     plants?.update(camera.position)
     lamps.update(camera.position)
     street.update(camera.position)
@@ -344,33 +194,6 @@ async function start() {
       void loadLater().then(() => { settled = true })
     }
   })
-  if (import.meta.env.DEV) {
-    Object.assign(window, {
-      __test: {
-        teleport: (px: number, pz: number) => { mover = { ...mover, pos: [px, pz], speed: 0 } },
-        look: (yaw: number, pitch = 0.12) => { follow.yaw = yaw; follow.pitch = pitch },
-        player: () => mover,
-        bike: () => bike,
-        riding: () => riding,
-        nearMotor: () => { mover = { ...mover, pos: dismount(bike, walls), speed: 0 } },
-        openRoad: () => { bike = { ...bike, pos: [-90, -304.65], heading: -Math.PI / 2, speed: 0 }; motor.update(bike, 0) },
-        distance: (d: number) => { follow.reach = d },
-        nearArio: () => { mover = { ...mover, pos: walls.nearestFree([arioAt[0] + 1.2, arioAt[1] + 1.2], RADIUS), speed: 0 } },
-        atShop: (i: number) => {
-          const { door, inside } = shops[i], dx = door[0] - inside[0], dz = door[1] - inside[1], d = Math.hypot(dx, dz)
-          mover = { ...mover, pos: [door[0] + (dx / d) * 7, door[1] + (dz / d) * 7], speed: 0 }
-          follow.yaw = Math.atan2(dx, dz)
-        },
-        shop: (i: number) => ({ door: shops[i].door, inside: shops[i].inside }),
-        inShop: (i: number) => Math.hypot(mover.pos[0] - shops[i].inside[0], mover.pos[1] - shops[i].inside[1]) < 1,
-        furnished: () => street.furnished,
-        floor: () => ground.height(mover.pos),
-        stuck: () => walls.blocked(mover.pos, RADIUS - 0.01),
-        time: () => time,
-        name: () => name,
-      },
-    })
-  }
 }
 
 if (!webgl2Available()) {
