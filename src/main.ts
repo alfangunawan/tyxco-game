@@ -7,6 +7,7 @@ import type { MapData } from './map/types.ts'
 import { Hud } from './ui/hud.ts'
 import { buildBuildings } from './world/buildings.ts'
 import { buildGround } from './world/ground.ts'
+import { createSky } from './world/sky.ts'
 
 const params = new URLSearchParams(location.search)
 const hud = new Hud(document.querySelector<HTMLElement>('#ui')!)
@@ -23,12 +24,14 @@ async function start() {
   const settings = settingsFor(savedQuality(params.get('grafis')))
   const view = createView(document.querySelector<HTMLCanvasElement>('#game')!, settings)
   const { scene, camera } = view
-  scene.background = new THREE.Color(0xa9c4dc)
-  scene.fog = new THREE.Fog(0xa9c4dc, 200, 1400)
-  scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b6a55, 1.5))
+  const sky = createSky(view)
+  await sky.set(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
-  scene.add(buildGround(map), buildBuildings(map.buildings, new Set()))
-  scene.traverse((o) => { if (o instanceof THREE.Mesh) view.register(o.material) })
+  const world = [buildGround(map), buildBuildings(map.buildings, new Set())]
+  for (const group of world) {
+    scene.add(group)
+    group.traverse((o) => { if (o instanceof THREE.Mesh) view.register(o.material) })
+  }
 
   const spot = BENCH_SPOTS.find(([name]) => name === params.get('lokasi')) ?? BENCH_SPOTS[1]
   camera.position.set(spot[1], 1.7, spot[2])
