@@ -9,8 +9,8 @@ export const PLACES = {
 /** Tempat berdiri di depan pintu: Asrama Putra Gedung 1, kanopi timur Tokong Nanas, kos di Sukabirus, dan pintu selatan TULT. */
 export const DOORS: Record<'kamar' | 'kelas' | 'kos' | 'sidang', P2> = { kamar: [-282, -426], kelas: [-116.5, -229.5], kos: [-243.4, 480.75], sidang: [-319.5, -636.8] }
 
-/** Titik kumpul di depan gedung yang tidak bisa dimasuki. */
-export const SPOTS: Record<'sc' | 'tult' | 'rektorat' | 'btp', P2> = { sc: [-200, 262], tult: [-308, -636], rektorat: [-41.4, -114], btp: [-61.5, -495] }
+/** Titik kumpul di luar ruangan. */
+export const SPOTS: Record<'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp', P2> = { sc: [-200, 262], tult: [-308, -636], kanopi: [-115.4, -229.5], rektorat: [-41.4, -114], btp: [-61.5, -495] }
 
 /** Batas gerak pemain, sedikit di dalam tepi tanah. */
 export const WORLD = { minX: -960, maxX: 960, minZ: -1070, maxZ: 1070 }

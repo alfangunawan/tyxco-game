@@ -64,7 +64,7 @@ test('bab 3: angkut kardus naik motor, kos baru, sampai potret Student Center', 
   await expect(page.getByRole('img', { name: 'Potret kenangan, semester 3' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('© OpenStreetMap contributors')).toBeVisible()
   await page.keyboard.press('KeyE')
-  await expect(page.getByRole('heading', { name: 'Bersambung ke semester 4' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dua Jadwal' })).toBeVisible()
   expect(errors).toEqual([])
 })
 

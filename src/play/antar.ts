@@ -1,18 +1,22 @@
 import * as THREE from 'three'
 import { loadModel } from '../core/assets.ts'
-import { advance, hasilAngkut, KARDUS, mulai, type Antar, type Hasil } from '../games/antar.ts'
+import { advance, hasilAngkut, hasilKelas, KARDUS, mulai, type Antar, type Hasil } from '../games/antar.ts'
 import type { P2 } from '../map/types.ts'
 import { ulangAngkut } from '../story/bab3.ts'
+import { ulangKelas } from '../story/bab4.ts'
 import type { Script } from '../story/dialogue.ts'
 import type { PlaceId } from '../story/story.ts'
 import { best, type GameContext, type MiniGame } from './minigame.ts'
 import { distance } from './session.ts'
 
 interface Tugas {
-  dari: PlaceId
+  /** Tempat mulai; bisa bergantung pada pilihan sebelumnya. */
+  dari(memory: Record<string, string>): PlaceId
   ke: PlaceId[]
   waktu: number
-  muatan: number
+  muatan?: number
+  /** Energi paling sedikit saat mulai, supaya lari saja cukup. */
+  energi?: number
   /** Percakapan HP yang menawarkan mengulang; pilihan mengulang mengingat `ulang`. */
   ulang: Script
   hasil(a: Antar): Hasil
@@ -20,8 +24,13 @@ interface Tugas {
   sempurna(a: Antar): boolean
 }
 export const ANGKUT: Tugas = {
-  dari: 'asrama', ke: ['kos'], waktu: 240, muatan: KARDUS, ulang: ulangAngkut, hasil: hasilAngkut,
+  dari: () => 'asrama', ke: ['kos'], waktu: 240, muatan: KARDUS, ulang: ulangAngkut, hasil: hasilAngkut,
   sempurna: (a) => a.state === 'selesai' && a.muatan === KARDUS,
+}
+
+export const KELAS: Tugas = {
+  dari: ({ jalan }) => (jalan === 'panitia' ? 'sc' : 'tult'), ke: ['kelas'], waktu: 180, energi: 40, ulang: ulangKelas, hasil: hasilKelas,
+  sempurna: (a) => a.state === 'selesai',
 }
 
 const clock = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`
@@ -48,8 +57,9 @@ export function createAntar({ g, places, change, converse, done, parkMotor }: Ga
       world.add(crate)
       crate.removeFromParent()
     }
-    await places.arrive(tugas.dari)
+    await places.arrive(tugas.dari(g.story.memory))
     parkMotor()
+    if (g.story.status.energi < (tugas.energi ?? 0)) g.story.apply({ energi: tugas.energi! - g.story.status.energi })
     game = mulai(tugas.ke.map(places.placeAt), tugas.waktu, tugas.muatan)
     if (crate) motor.cargo(game.muatan, crate)
   })
@@ -97,7 +107,8 @@ export function createAntar({ g, places, change, converse, done, parkMotor }: Ga
     async start() { top = null; await begin() },
     update(dt) {
       if (!game) return
-      const { riding, bike, mover } = g, speed = riding ? Math.abs(bike.speed) : mover.speed, same = riding && last.riding
+      // Yang jalan kaki cukup lewat; motor harus berhenti dulu.
+      const { riding, bike, mover } = g, speed = riding ? Math.abs(bike.speed) : 0, same = riding && last.riding
       const swing = same && dt > 0 ? Math.abs(Math.atan2(Math.sin(bike.heading - last.heading), Math.cos(bike.heading - last.heading))) / dt : 0
       const crash = (riding && bike.crash) || 0, before = game.muatan
       const at = { pos: mover.pos, speed: speed + crash, turn: swing * speed, hit: crash > 1 }
@@ -115,7 +126,7 @@ export function createAntar({ g, places, change, converse, done, parkMotor }: Ga
       const spot = goal(), parts = [`Sisa ${clock(game.sisa)}`]
       if (tugas.muatan) parts.push(game.goyang > 0.45 ? 'Kardusnya goyang, pelan!' : `${game.muatan} kardus`)
       if (game.titik.length > 1) parts.push(`${game.sampai.filter(Boolean).length} dari ${game.titik.length} terkirim`)
-      else if (spot && distance(g.mover.pos, spot) < 12) parts.push('Berhenti di sini')
+      else if (spot && g.riding && distance(g.mover.pos, spot) < 12) parts.push('Berhenti di sini')
       return parts.join(' · ')
     },
   } satisfies MiniGame & Record<string, unknown>

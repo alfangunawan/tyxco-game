@@ -3,9 +3,10 @@ import { check, type Condition, type Script } from './dialogue.ts'
 import type { Save } from './save.ts'
 import { apply, type Effect, type Status } from './status.ts'
 
-export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'rektorat' | 'btp' | 'sidang'
+export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum' | 'angkut'
+export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas'
+export const LECTURERS: CastId[] = ['ratna', 'hendra', 'surya']
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
 /** Motor pemain dipakai mulai semester 3. */
@@ -21,9 +22,10 @@ export type Step = { when?: Condition } & (
   | { kind: 'pesan'; text: string; script: Script }
   | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
-  | { kind: 'potret'; at: PlaceId })
-/** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab. */
-export interface Mission { name: string; at: PlaceId; time: TimeOfDay; steps: Step[]; effect?: Effect }
+  /** `time`: suasana di potret, bila berbeda dari misinya. */
+  | { kind: 'potret'; at: PlaceId; time?: TimeOfDay })
+/** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab; `or` menggantikan `at` bila syaratnya terpenuhi. */
+export interface Mission { name: string; at: PlaceId; or?: { when: Condition; at: PlaceId }; time: TimeOfDay; steps: Step[]; effect?: Effect }
 /** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */
 export interface Chapter { title: string; semester: number; start?: Effect; missions: Mission[] }
 
@@ -50,12 +52,16 @@ export class Story {
   get mission(): Mission | null { return this.chapter?.missions[this.save.misi] ?? null }
   get step(): Step | null { return this.mission?.steps[this.index] ?? null }
   get objective(): string { const s = this.step; return s && 'text' in s ? s.text : '' }
+  /** Tempat misi sekarang dimulai. */
+  get place(): PlaceId | null { const m = this.mission; return m && (m.or && this.holds(m.or) ? m.or.at : m.at) }
+  /** Semua orang di misi sekarang. */
+  get people(): CastId[] { return [...new Set(this.mission?.steps.flatMap((s) => (s.kind === 'ngobrol' ? [s.who, ...s.with] : [])))] }
   /** Jumlah semester yang sudah selesai. */
   get semesters(): number { return this.save.bab }
 
   apply(effect: Effect) { this.status = apply(this.status, effect) }
   remember(key: string, value: string) { this.memory[key] = value }
-  private holds(s: Step): boolean { return !s.when || check(s.when, this.status.relasi, this.memory) }
+  private holds({ when }: { when?: Condition }): boolean { return !when || check(when, this.status.relasi, this.memory) }
   private skip() { while (this.step && !this.holds(this.step)) this.index++ }
 
   /** Percakapan berikutnya di misi ini, supaya temannya sudah menunggu di sana. */

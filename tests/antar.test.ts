@@ -1,4 +1,4 @@
-import { advance, hasilAngkut, mulai, type Antar } from '../src/games/antar.ts'
+import { advance, hasilAngkut, hasilKelas, mulai, type Antar } from '../src/games/antar.ts'
 import type { P2 } from '../src/map/types.ts'
 
 const FAR: P2 = [500, 0], diam = { pos: [0, 0] as P2, speed: 0, turn: 0, hit: false }
@@ -57,4 +57,8 @@ test('tiga titik boleh didatangi dalam urutan apa pun', () => {
 test('nilai angkut 0,1 tiap kardus, juga saat terlambat', () => {
   expect(hasilAngkut({ ...mulai([FAR], 240, 3), state: 'selesai' })).toEqual({ nilai: expect.closeTo(0.3), ingat: { kardus: 'utuh', pindahan: 'tepat' } })
   expect(hasilAngkut({ ...mulai([FAR], 240, 1), state: 'habis' })).toEqual({ nilai: expect.closeTo(0.1), ingat: { kardus: 'jatuh', pindahan: 'telat' } })
+})
+test('tidak telat menambah nilai 0,2', () => {
+  expect(hasilKelas({ ...mulai([FAR], 180), state: 'selesai' })).toEqual({ nilai: 0.2, ingat: { kelas: 'tepat' } })
+  expect(hasilKelas({ ...mulai([FAR], 180), state: 'habis' })).toEqual({ nilai: 0, ingat: { kelas: 'telat' } })
 })

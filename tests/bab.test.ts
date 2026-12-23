@@ -1,9 +1,12 @@
 import { BAB1, tertinggal } from '../src/story/bab1.ts'
 import { BAB2 } from '../src/story/bab2.ts'
 import { BAB3 } from '../src/story/bab3.ts'
+import { BAB4 } from '../src/story/bab4.ts'
 import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
+import { fresh } from '../src/story/save.ts'
+import { Story } from '../src/story/story.ts'
 import { eat, ipk, START } from '../src/story/status.ts'
 import { playAll, scripts } from './playthrough.ts'
 
@@ -49,6 +52,23 @@ test('setiap kombinasi bab 1-3 mencapai akhir dengan tiga nilai', () => {
   expect(Math.min(...last)).toBeCloseTo(3.2)
   expect(Math.max(...last)).toBeCloseTo(3.5)
   expect(new Set(all.map((r) => r.memory.ukm))).toEqual(new Set(['musik', 'desain']))
+})
+test('bab 4 bercabang: tiap jalan punya rapatnya sendiri, dan keduanya sampai akhir', () => {
+  const all = playAll([BAB1, BAB2, BAB3, BAB4])
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(4)
+    expect(['aslab', 'panitia']).toContain(r.memory.jalan)
+    expect(['tepat', 'telat']).toContain(r.memory.kelas)
+  }
+  expect(new Set(all.map((r) => `${r.memory.jalan} ${r.memory.kelas}`)).size).toBe(4)
+  const last = all.map((r) => r.status.nilai[3])
+  expect(Math.min(...last)).toBeCloseTo(3.1)
+  expect(Math.max(...last)).toBeCloseTo(3.6)
+  const tempat = (jalan: string) => new Story([BAB4], { ...fresh('Budi'), misi: 1, pilihan: { jalan } })
+  expect(tempat('aslab').place).toBe('tult')
+  expect(tempat('panitia').place).toBe('sc')
+  expect(tempat('panitia').scene?.who).toBe('ario')
 })
 test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
   const text = JSON.stringify(BAB2)

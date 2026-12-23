@@ -44,7 +44,7 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
       toScene: () => {
         const at = g.story.scene!.at, shop = shopOf(at), [x, z] = placeAt(at)
         if (g.here.room) return put(g.here.walls.nearestFree(staging.first()!, RADIUS), Math.PI)
-        put(shop ? [...shop.inside] : free([x, z + 2]), Math.PI)
+        put(shop ? [...shop.inside] : free([x, z + 1.2]), Math.PI)
       },
       /** Ke tujuan langkah sekarang. */
       toGoal: () => { const s = g.story.step; if (s && 'to' in s) put(free(placeAt(s.to)), 0) },

@@ -179,7 +179,7 @@ test('bab 2: praktikum hanya dengan keyboard, lalu memilih belajar', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('bab 2: makan bareng, nama Tyxco, potret, lalu bebas naik motor', async ({ page }) => {
+test('bab 2: makan bareng, nama Tyxco, potret, lalu semester 3 dibuka', async ({ page }) => {
   const errors = collectErrors(page)
   await resume(page, 1, 1, { nilai: [3.4, 3.5], uang: 1000, energi: 50 }, { praktikum: 'sebagian', kuis: 'makan' })
   await evaluate(page, '__test.nearMotor()')
@@ -197,12 +197,10 @@ test('bab 2: makan bareng, nama Tyxco, potret, lalu bebas naik motor', async ({ 
 
   await expect(page.getByRole('img', { name: 'Potret kenangan, semester 2' })).toBeVisible({ timeout: 20_000 })
   await page.keyboard.press('KeyE')
-  await expect(page.getByRole('heading', { name: 'Bersambung ke semester 3' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Anak Kos' })).toBeVisible()
   await settled(page)
   // Satu kali makan: -15 ribu, energi +40, relasi +5 (dan +5 dari pilihan nama).
-  expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 985, energi: 90, relasi: 30 })
-  await evaluate(page, '__test.nearMotor()')
-  await expect(page.getByText('E - Naik motor')).toBeVisible()
+  expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 985 + 500, energi: 90, relasi: 30 })
   expect(errors).toEqual([])
 })
 
@@ -213,7 +211,7 @@ test('makan sendiri kapan saja, ditraktir saat uang habis, dan istirahat di kama
     await expect(page.getByText('E - Makan (Rp15rb)')).toBeVisible()
     await page.keyboard.press('KeyE')
     await expect(page.getByRole('dialog', { name: 'Percakapan' })).toBeVisible({ timeout: 10_000 })
-    expect((await finishTalk(page)).includes('kali ini aku yang bayar')).toBe(treated)
+    expect((await finishTalk(page)).includes('bayar')).toBe(treated)
     await settled(page)
     expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 5, relasi: 25 })
   }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRouter, routeLength } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
 import { DOORS, SPOTS } from '../src/map/places.ts'
+import { RUN_SPEED } from '../src/player/movement.ts'
 import { Collider } from '../src/player/collision.ts'
 
 const map: MapData = JSON.parse(readFileSync('public/map.json', 'utf8'))
@@ -25,6 +26,10 @@ test.each<[string, P2, P2, number]>([
       expect(walls.blocked(p, 0.4), `${p}`).toBe(false)
     }
   }
+})
+test.each(['tult', 'sc'] as const)('dari %s ke kelas cukup dikejar sambil lari', (from) => {
+  const path = route(SPOTS[from], DOORS.kelas), long = routeLength([SPOTS[from], ...path, DOORS.kelas])
+  expect(long / RUN_SPEED).toBeLessThan(160)
 })
 test('rute ke titik yang sama tidak kosong dan tidak galat', () => {
   expect(route([38, -190], [38, -190]).length).toBeGreaterThan(0)

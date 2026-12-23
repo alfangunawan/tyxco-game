@@ -1,4 +1,4 @@
-import { hasilAngkut, mulai } from '../src/games/antar.ts'
+import { hasilAngkut, hasilKelas, mulai } from '../src/games/antar.ts'
 import { hasil } from '../src/games/praktikum.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
 import { fresh, type Save } from '../src/story/save.ts'
@@ -15,6 +15,11 @@ const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
   barisan(story, pick) { story.remember('telat', pick(2) ? 'ya' : 'tidak'); return {} },
   angkut(story, pick) {
     const { nilai, ingat } = hasilAngkut({ ...mulai([[0, 0]], 240, pick(4)), state: pick(2) ? 'habis' : 'selesai' })
+    for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
+    return { nilai }
+  },
+  kelas(story, pick) {
+    const { nilai, ingat } = hasilKelas({ ...mulai([[0, 0]], 180), state: pick(2) ? 'habis' : 'selesai' })
     for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
     return { nilai }
   },
