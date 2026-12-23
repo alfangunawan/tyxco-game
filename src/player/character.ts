@@ -1,20 +1,27 @@
 import * as THREE from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { loadTexture, tryLoad } from '../core/assets.ts'
 import type { Grip } from '../world/motor.ts'
 import { curl, point, reach } from './reach.ts'
 
-export type Action = 'idle' | 'walk' | 'run' | 'talk' | 'wave' | 'sit'
-const FIRST: Action[] = ['idle', 'walk', 'run', 'wave', 'sit']
+export type Action = 'idle' | 'walk' | 'run' | 'wave' | 'sit'
+/** Isyarat badan atas, bisa dipakai sambil berdiri atau duduk. */
+export type Gesture = 'talk' | 'laugh'
+type Motion = Action | Gesture
+const FIRST: Motion[] = ['idle', 'walk', 'run', 'wave', 'sit']
 /** Berkas besar yang dimuat setelah permainan bisa dimulai. */
-const LATER: Action[] = ['talk']
+const LATER: Motion[] = ['talk', 'laugh']
+/** Kaki dan pinggul; sisanya badan atas. */
+const LOWER = /^Bip01(_(Pelvis|Spine|[LR]_(Thigh|Calf|Foot|Toe\w*)))?\./
 /** Laju asli rekaman gerak (m/s), supaya langkah kaki cocok dengan perpindahan. */
-const RECORDED_SPEED: Partial<Record<Action, number>> = { walk: 1.4, run: 3.06 }
+const RECORDED_SPEED: Partial<Record<Motion, number>> = { walk: 1.4, run: 3.06 }
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 export interface Character {
   object: THREE.Object3D
   play(action: Action): void
+  gesture(gesture: Gesture | null): void
   /** `speed` dalam m/s menyetel kecepatan langkah. */
   update(dt: number, speed?: number): void
   /** Duduk di motor: titik asal `object` menjadi pinggul, tangan dan kaki mengikuti `grip`. */
@@ -30,10 +37,11 @@ function fbx(path: string) {
   return tryLoad(path, () => new FBXLoader(manager).loadAsync(`/assets/${path}`))
 }
 
-const clips = new Map<Action[], Promise<Map<Action, THREE.AnimationClip>>>()
+interface Halves { lower: THREE.AnimationClip; upper: THREE.AnimationClip }
+const clips = new Map<Motion[], Promise<Map<Motion, Halves>>>()
 
 /** Gerak dipakai bersama semua karakter. Perpindahan maju dibuang agar berjalan di tempat. */
-function loadClips(names: Action[]) {
+function loadClips(names: Motion[]) {
   const known = clips.get(names)
   if (known) return known
   const loading = Promise.all(names.map(async (action) => {
@@ -45,7 +53,8 @@ function loadClips(names: Action[]) {
       if (t.name !== 'Bip01.position') continue
       for (let i = 0; i < t.values.length; i += 3) { t.values[i] = 0; t.values[i + 2] = 0 }
     }
-    return [action, clip] as const
+    const half = (keep: boolean) => new THREE.AnimationClip(action, clip.duration, clip.tracks.filter((t) => LOWER.test(t.name) === keep))
+    return [action, { lower: half(true), upper: half(false) }] as const
   })).then((list) => new Map(list.filter((x) => x !== null)))
   clips.set(names, loading)
   return loading
@@ -54,7 +63,12 @@ function loadClips(names: Action[]) {
 async function material(name: string, part: 'body' | 'head' | 'opacity'): Promise<THREE.MeshStandardMaterial> {
   if (part === 'opacity') {
     const map = await loadTexture(`karakter/${name}/opacity_color.png`, true)
-    return new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.75, color: map ? 0xffffff : 0x1a1512 })
+    const hair = new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.75, color: map ? 0xffffff : 0x1a1512 })
+    // Kedua sisi helai memakai normal yang sama, supaya cahayanya menyatu dengan kulit kepala.
+    hair.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+    }
+    return hair
   }
   const [map, normalMap] = await Promise.all([
     loadTexture(`karakter/${name}/${part}_color.jpg`, true), loadTexture(`karakter/${name}/${part}_normal.jpg`, false),
@@ -62,22 +76,30 @@ async function material(name: string, part: 'body' | 'head' | 'opacity'): Promis
   return new THREE.MeshStandardMaterial({ map, normalMap, roughness: part === 'head' ? 0.62 : 0.85, color: map ? 0xffffff : 0x8a7564 })
 }
 
-export async function loadCharacter(name: string): Promise<Character> {
-  const object = new THREE.Group()
-  const [model, motions] = await Promise.all([fbx(`karakter/${name}/model.fbx`), loadClips(FIRST)])
-  if (!model) {
-    const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x4a6fa5 }))
-    capsule.position.y = 0.88
-    capsule.castShadow = true
-    object.add(capsule)
-    return { object, play() {}, update() {}, ride() {}, async loadRest() {} }
+/** Normal helai rambut dari pabriknya melintir sehingga tampak seperti jaring; di sini dibuat menjauhi pusat rambut. */
+export function smoothHair(geometry: THREE.BufferGeometry, materialIndex: number) {
+  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal')
+  const box = new THREE.Box3(), p = new THREE.Vector3(), center = new THREE.Vector3()
+  const each = (visit: (i: number) => void) => {
+    for (const g of geometry.groups) if (g.materialIndex === materialIndex) for (let k = g.start; k < g.start + g.count; k++) visit(geometry.index ? geometry.index.getX(k) : k)
   }
+  each((i) => box.expandByPoint(p.fromBufferAttribute(position, i)))
+  box.getCenter(center)
+  each((i) => { p.fromBufferAttribute(position, i).sub(center).normalize(); normal.setXYZ(i, p.x, p.y, p.z) })
+  normal.needsUpdate = true
+}
 
+const models = new Map<string, Promise<THREE.Group | null>>()
+
+async function loadModel(name: string): Promise<THREE.Group | null> {
+  const model = await fbx(`karakter/${name}/model.fbx`)
+  if (!model) return null
   model.scale.setScalar(0.01)
   const skins: THREE.SkinnedMesh[] = []
   model.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skins.push(o) })
   for (const skin of skins) {
     const list = Array.isArray(skin.material) ? skin.material : [skin.material]
+    list.forEach((m, i) => { if (/opacity/.test(m.name)) smoothHair(skin.geometry, i) })
     const made = await Promise.all(list.map((m) => material(name, /opacity/.test(m.name) ? 'opacity' : /head/.test(m.name) ? 'head' : 'body')))
     skin.material = Array.isArray(skin.material) ? made : made[0]
     skin.castShadow = skin.receiveShadow = true
@@ -85,11 +107,48 @@ export async function loadCharacter(name: string): Promise<Character> {
     skin.frustumCulled = false
   }
   for (const light of model.children.filter((c) => c instanceof THREE.Light)) model.remove(light)
+  return model
+}
+
+/** Karakter bernama sama berbagi bentuk dan tekstur, jadi memanggilnya berulang kali murah. */
+export async function loadCharacter(name: string): Promise<Character> {
+  const object = new THREE.Group()
+  if (!models.has(name)) models.set(name, loadModel(name))
+  const [source, motions] = await Promise.all([models.get(name)!, loadClips(FIRST)])
+  const model = source && (clone(source) as THREE.Group)
+  if (!model) {
+    const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x4a6fa5 }))
+    capsule.position.y = 0.88
+    capsule.castShadow = true
+    object.add(capsule)
+    return { object, play() {}, gesture() {}, update() {}, ride() {}, async loadRest() {} }
+  }
+
   object.add(model)
 
   const mixer = new THREE.AnimationMixer(model)
-  const actions = new Map([...motions].map(([name, clip]) => [name, mixer.clipAction(clip)]))
-  let current: Action | null = null
+  const actions = new Map<string, THREE.AnimationAction>()
+  const learn = (list: Map<Motion, Halves>) => {
+    for (const [motion, { lower, upper }] of list) {
+      actions.set(`lower ${motion}`, mixer.clipAction(lower))
+      actions.set(`upper ${motion}`, mixer.clipAction(upper))
+    }
+  }
+  learn(motions)
+  /** Badan atas dan bawah berganti gerak sendiri-sendiri. */
+  const playing: Record<'lower' | 'upper', Motion | null> = { lower: null, upper: null }
+  let current: Action = 'idle', expression: Gesture | null = null
+  const switchTo = (half: 'lower' | 'upper', motion: Motion) => {
+    const next = actions.get(`${half} ${motion}`), before = playing[half], previous = before && actions.get(`${half} ${before}`)
+    if (motion === before || !next) return
+    playing[half] = motion
+    next.reset().fadeIn(previous ? 0.2 : 0).play()
+    if (previous) previous.fadeOut(0.2)
+  }
+  const pose = () => {
+    switchTo('lower', current)
+    switchTo('upper', expression && actions.has(`upper ${expression}`) ? expression : current)
+  }
   let grip: Grip | null = null
   const bone = (name: string) => model.getObjectByName(`Bip01_${name}`)
   const limbs = (['L', 'R'] as const).flatMap((s, i) => [
@@ -125,17 +184,11 @@ export async function loadCharacter(name: string): Promise<Character> {
   }
   const character: Character = {
     object,
-    play(action) {
-      if (action === current) return
-      const next = actions.get(action), previous = current && actions.get(current)
-      current = action
-      if (!next) return
-      next.reset().fadeIn(previous ? 0.2 : 0).play()
-      if (previous) previous.fadeOut(0.2)
-    },
+    play(action) { current = action; pose() },
+    gesture(next) { expression = next; pose() },
     update(dt, speed = 0) {
-      const recorded = current && RECORDED_SPEED[current]
-      if (current) actions.get(current)?.setEffectiveTimeScale(recorded ? Math.max(0.4, speed / recorded) : 1)
+      const recorded = RECORDED_SPEED[current]
+      for (const half of ['lower', 'upper']) actions.get(`${half} ${current}`)?.setEffectiveTimeScale(recorded ? Math.max(0.4, speed / recorded) : 1)
       mixer.update(Math.min(dt, 0.1))
       if (grip) hold(grip)
     },
@@ -143,15 +196,13 @@ export async function loadCharacter(name: string): Promise<Character> {
       grip = next
       if (!next) model.position.y = 0
     },
-    async loadRest() {
-      for (const [name, clip] of await loadClips(LATER)) actions.set(name, mixer.clipAction(clip))
-      if (!current || !LATER.includes(current)) return
-      const waiting = current
-      current = 'idle'
-      character.play(waiting)
-    },
+    async loadRest() { learn(await loadClips(LATER)); pose() },
   }
   character.play('idle')
   mixer.update(0)
   return character
 }
+
+/** Orang banyak: salinan bergiliran dari karakter yang disebut. */
+export const crowd = (names: string[], count: number): Promise<Character[]> =>
+  Promise.all(Array.from({ length: count }, (_, k) => loadCharacter(names[k % names.length])))

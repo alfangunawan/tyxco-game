@@ -1,0 +1,143 @@
+import type * as THREE from 'three'
+import type { P2 } from '../map/types.ts'
+import type { CastId } from '../story/story.ts'
+import { loadCharacter, type Character } from './character.ts'
+import { turnToward } from './movement.ts'
+
+const RUN_FROM = 2.6
+const PERSONAL_SPACE = 0.95
+
+interface Person {
+  character: Character
+  pos: P2
+  heading: number
+  pose: 'berdiri' | 'duduk'
+  shown: boolean
+  /** Sisa jalur yang sedang dilalui. */
+  path: P2[]
+  speed: number
+}
+
+/** Tempat berdiri `n` teman mengelilingi `center`. Sisi `facing` dikosongkan untuk pemain; `free` menggeser tempat yang terhalang. */
+export function circle(center: P2, facing: number, n: number, free: (p: P2) => P2 = (p) => p): { pos: P2; heading: number }[] {
+  const radius = Math.max(1.1, ((n + 1) * PERSONAL_SPACE) / (Math.PI * 2))
+  return Array.from({ length: n }, (_, k) => {
+    const a = facing + ((k + 1) / (n + 1)) * Math.PI * 2
+    const pos = free([center[0] + Math.sin(a) * radius, center[1] + Math.cos(a) * radius])
+    return { pos, heading: Math.atan2(center[0] - pos[0], center[1] - pos[1]) }
+  })
+}
+
+/** Teman-teman pemain: di mana mereka, sedang apa, dan siapa yang bicara. */
+export class Cast {
+  speaker: CastId | null = null
+  /** Teman yang sedang tertawa. */
+  laughing = new Set<CastId>()
+  private people = new Map<CastId, Person>()
+  private loading = new Map<CastId, Promise<void>>()
+  private rest = false
+  private add: (o: THREE.Object3D) => void
+  private create: (name: string) => Promise<Character>
+  /** Tinggi lantai, untuk teman yang berjalan. */
+  floor: (p: P2) => number = () => 0
+
+  constructor(add: (o: THREE.Object3D) => void, create = loadCharacter) {
+    this.add = add
+    this.create = create
+  }
+
+  async load(ids: CastId[]): Promise<void> {
+    await Promise.all(ids.map((id) => {
+      if (!this.loading.has(id)) {
+        this.loading.set(id, this.create(id).then((character) => {
+          character.object.visible = false
+          this.people.set(id, { character, pos: [0, 0], heading: 0, pose: 'berdiri', shown: false, path: [], speed: 0 })
+          this.add(character.object)
+          if (this.rest) void character.loadRest()
+        }))
+      }
+      return this.loading.get(id)!
+    }))
+  }
+
+  /** Memuat gerak yang ditunda, juga untuk teman yang datang belakangan. */
+  async loadRest(): Promise<void> {
+    this.rest = true
+    await Promise.all([...this.people.values()].map((p) => p.character.loadRest()))
+  }
+
+  place(id: CastId, pos: P2, heading: number, pose: Person['pose'], y = 0) {
+    const p = this.people.get(id)
+    if (!p) return
+    Object.assign(p, { pos, heading, pose, shown: true, path: [], speed: 0 })
+    p.character.object.visible = true
+    p.character.object.position.set(pos[0], y, pos[1])
+    p.character.object.rotation.y = heading
+    p.character.play(pose === 'duduk' ? 'sit' : 'idle')
+  }
+
+  hide(id: CastId) {
+    const p = this.people.get(id)
+    if (!p) return
+    p.shown = p.character.object.visible = false
+  }
+
+  hideAll() { for (const id of this.people.keys()) this.hide(id) }
+
+  walk(id: CastId, path: P2[], speed: number) {
+    const p = this.people.get(id)
+    if (p) Object.assign(p, { path: [...path], speed, pose: 'berdiri' })
+  }
+
+  where(id: CastId): P2 | null {
+    const p = this.people.get(id)
+    return p?.shown ? p.pos : null
+  }
+
+  /** Teman terdekat dalam jarak itu. */
+  near(pos: P2, distance: number): CastId | null {
+    let best: CastId | null = null
+    for (const [id, p] of this.people) {
+      const d = Math.hypot(p.pos[0] - pos[0], p.pos[1] - pos[1])
+      if (p.shown && d < distance) { distance = d; best = id }
+    }
+    return best
+  }
+
+  /** Posisi semua yang berdiri, supaya pemain tidak menembus mereka. */
+  standing(): P2[] {
+    return [...this.people.values()].filter((p) => p.shown && p.pose === 'berdiri').map((p) => p.pos)
+  }
+
+  update(dt: number, player: P2, waving: CastId | null = null) {
+    const focus = (this.speaker && this.where(this.speaker)) ?? player
+    for (const [id, p] of this.people) {
+      if (!p.shown) continue
+      const { object } = p.character
+      const walked = p.path.length > 0, moving = this.follow(p, dt)
+      if (!moving && p.pose === 'berdiri') {
+        const [x, z] = id === this.speaker ? player : focus
+        // Hanya menoleh ke orang yang dekat; yang jauh tidak dipedulikan.
+        const far = Math.hypot(x - p.pos[0], z - p.pos[1])
+        if (far < 14 && far > 0.05) p.heading = turnToward(p.heading, Math.atan2(x - p.pos[0], z - p.pos[1]), dt * 4)
+      }
+      if (walked) object.position.set(p.pos[0], this.floor(p.pos), p.pos[1])
+      object.rotation.y = p.heading
+      p.character.play(moving ? (p.speed < RUN_FROM ? 'walk' : 'run') : p.pose === 'duduk' ? 'sit' : id === waving ? 'wave' : 'idle')
+      p.character.gesture(this.laughing.has(id) ? 'laugh' : id === this.speaker ? 'talk' : null)
+      p.character.update(dt, moving ? p.speed : 0)
+    }
+  }
+
+  private follow(p: Person, dt: number): boolean {
+    let left = p.speed * dt
+    while (p.path.length && left > 0) {
+      const [x, z] = p.path[0], dx = x - p.pos[0], dz = z - p.pos[1], d = Math.hypot(dx, dz)
+      if (d > 1e-6) p.heading = turnToward(p.heading, Math.atan2(dx, dz), Math.min(1, dt * 8))
+      if (d <= left) { p.pos = [x, z]; p.path.shift(); left -= d; continue }
+      p.pos = [p.pos[0] + (dx / d) * left, p.pos[1] + (dz / d) * left]
+      left = 0
+    }
+    return p.path.length > 0
+  }
+}

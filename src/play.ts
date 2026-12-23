@@ -3,6 +3,7 @@ import type { Quality } from './core/quality.ts'
 import type { View } from './core/renderer.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera, type Room } from './player/camera.ts'
+import { Cast, circle } from './player/cast.ts'
 import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
@@ -14,7 +15,7 @@ import { CHAPTERS } from './story/chapters.ts'
 import { Dialogue } from './story/dialogue.ts'
 import { fresh, store } from './story/save.ts'
 import type { Effect } from './story/status.ts'
-import { Story } from './story/story.ts'
+import { Story, type CastId } from './story/story.ts'
 import type { Hud } from './ui/hud.ts'
 import { PauseMenu, type StartScreen } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
@@ -69,8 +70,7 @@ export async function createPlay(world: World): Promise<Play> {
   const { map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, buildings, water, setTime } = world
   const { scene, camera } = view
   const arioAt = world.free(ARIO, 0.8)
-  const [ax, az] = arioAt
-  const obstacles = [...world.obstacles, [[ax - 0.25, az - 0.25], [ax + 0.25, az - 0.25], [ax + 0.25, az + 0.25], [ax - 0.25, az + 0.25]] as P2[]]
+  const { obstacles } = world
   const walls = new Collider(obstacles, [], water)
   /** Motor tidak boleh masuk lewat pintu warung. */
   const rideWalls = new Collider([...obstacles, ...shops.map((s) => s.doorway)], [], water)
@@ -85,7 +85,12 @@ export async function createPlay(world: World): Promise<Play> {
   const parked = walls.nearestFree(nearestRoadPoint([START[0] + 4, START[1] + 3], map.roads), 0.6)
   let bike: Rider = { pos: parked, heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }
   motor.update(bike, 0)
-  const [player, friend] = await Promise.all([loadCharacter('pemain'), loadCharacter('ario')])
+  const cast = new Cast(world.add)
+  cast.floor = ground.height
+  const [player] = await Promise.all([loadCharacter('pemain'), cast.load(['ario'])])
+  cast.place('ario', arioAt, 0, 'berdiri')
+  /** Tempat duduk pemain, atau null bila berdiri. */
+  let seat: { pos: P2; heading: number } | null = null
   const minimap = new Minimap(ui, map)
   const menu = new PauseMenu(ui, quality, () => {
     const from = riding ? bike.pos : mover.pos
@@ -96,9 +101,8 @@ export async function createPlay(world: World): Promise<Play> {
 
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
   const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
-  const arioDistance = () => Math.hypot(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
   const paused = () => menu.open || minimap.big
-  const canTalk = () => playing && !talk && !riding && !paused() && arioDistance() < TALK_DISTANCE
+  const canTalk = () => playing && !talk && !riding && !seat && !paused() && cast.near(mover.pos, TALK_DISTANCE) === 'ario'
   const canMount = () => playing && !talk && !paused() && !riding && Math.hypot(mover.pos[0] - bike.pos[0], mover.pos[1] - bike.pos[1]) < MOUNT_DISTANCE
   const canDismount = () => riding && !paused() && Math.abs(bike.speed) < DISMOUNT_SPEED
   const mount = () => {
@@ -138,9 +142,7 @@ export async function createPlay(world: World): Promise<Play> {
   const choose = (i: number) => { if (talk && !menu.open) { talk.choose(i); refresh() } }
 
   world.add(player.object)
-  world.add(friend.object)
   world.add(motor.object)
-  friend.object.position.set(arioAt[0], 0, arioAt[1])
   canvas.addEventListener('click', () => { if (playing && !talk && !paused()) lock() })
   // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
   document.addEventListener('pointerlockchange', () => {
@@ -179,7 +181,7 @@ export async function createPlay(world: World): Promise<Play> {
 
   const eye = new THREE.Vector3()
   const update = (dt: number) => {
-    const controls = playing && !talk && !paused() ? input.state() : STILL
+    const controls = playing && !talk && !seat && !paused() ? input.state() : STILL
     if (riding) {
       bike = ride(bike, controls, dt, rideWalls)
       mover = { pos: bike.pos, heading: bike.heading, speed: 0 }
@@ -191,21 +193,23 @@ export async function createPlay(world: World): Promise<Play> {
       mover = step(mover, controls, follow.yaw, dt, walls, story.status.energi <= 0)
       if (mover.speed > WALK_SPEED + 0.5) ran += mover.speed * dt
       if (ran >= METERS_PER_ENERGY) { ran -= METERS_PER_ENERGY; story.apply({ energi: -1 }) }
-      // Motor yang parkir mendorong pemain ke samping, bukan ditembus.
-      const dx = mover.pos[0] - bike.pos[0], dz = mover.pos[1] - bike.pos[1], away = Math.hypot(dx, dz)
-      if (away < 0.6 && away > 1e-3) mover.pos = walls.move(mover.pos, [bike.pos[0] + (dx / away) * 0.6, bike.pos[1] + (dz / away) * 0.6], RADIUS)
+      // Motor yang parkir dan teman mendorong pemain ke samping, bukan ditembus.
+      if (!seat) for (const [x, z] of [bike.pos, ...cast.standing()]) {
+        const dx = mover.pos[0] - x, dz = mover.pos[1] - z, away = Math.hypot(dx, dz)
+        if (away < 0.6 && away > 1e-3) mover.pos = walls.move(mover.pos, [x + (dx / away) * 0.6, z + (dz / away) * 0.6], RADIUS)
+      }
     }
-    const toPlayer = Math.atan2(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
+    const partner = talk && cast.where('ario')
+    cast.speaker = talk ? 'ario' : null
     if (!riding) {
-      if (talk) mover.heading = turnToward(mover.heading, toPlayer + Math.PI, dt * 6)
+      if (seat) mover = { ...seat, speed: 0 }
+      else if (partner) mover.heading = turnToward(mover.heading, Math.atan2(partner[0] - mover.pos[0], partner[1] - mover.pos[1]), dt * 6)
       player.object.position.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
       player.object.rotation.y = mover.heading
-      player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
+      player.play(seat ? 'sit' : mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
       player.update(dt, mover.speed)
     }
-    friend.object.rotation.y = turnToward(friend.object.rotation.y, toPlayer, dt * 4)
-    friend.play(talk ? 'talk' : !met && arioDistance() < WAVE_DISTANCE ? 'wave' : 'idle')
-    friend.update(dt)
+    cast.update(dt, mover.pos, !met && !talk && cast.near(mover.pos, WAVE_DISTANCE) === 'ario' ? 'ario' : null)
     hud.showHint(canTalk() ? 'E - Ngobrol' : canMount() ? 'E - Naik motor' : canDismount() ? 'E - Turun' : null)
     hud.showSpeed(riding ? bike.speed : null)
     hud.showObjective(story.chapter?.semester ?? 0, playing ? story.objective || null : null)
@@ -243,11 +247,27 @@ export async function createPlay(world: World): Promise<Play> {
         floor: () => ground.height(mover.pos),
         stuck: () => walls.blocked(mover.pos, RADIUS - 0.01),
         time: () => world.time(),
+        /** Mengumpulkan enam orang di tepi danau, atau di kursi warung ke-`shop`. */
+        gather: async (shop: number | null) => {
+          const friends = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan'] as const
+          await cast.load([...friends])
+          if (shop === null) {
+            const center = walls.nearestFree(START, 2.5)
+            circle(center, 0, 5, (p) => walls.nearestFree(p, RADIUS)).forEach((s, i) => cast.place(friends[i], s.pos, s.heading, 'berdiri'))
+            seat = null
+            mover = { pos: [center[0], center[1] + 1.1], heading: Math.PI, speed: 0 }
+          } else {
+            const { seats } = shops[shop]
+            friends.forEach((id, i) => cast.place(id, seats[i + 1].pos, seats[i + 1].heading, 'duduk', ground.height(seats[i + 1].pos)))
+            seat = seats[0]
+          }
+        },
+        laugh: (id: CastId) => cast.laughing.add(id),
         name: () => name,
         status: () => story.status,
         effect: (e: Effect) => story.apply(e),
       },
     })
   }
-  return { update, loadRest: () => friend.loadRest() }
+  return { update, async loadRest() { await cast.loadRest() } }
 }
