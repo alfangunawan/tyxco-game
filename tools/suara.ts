@@ -7,6 +7,7 @@ import { biaya, durasi, LAGU, perkiraan, semuaUcapan, SUARA, type Pembaca, type 
  * Membuat suara tokoh dan musik lewat Google AI Studio. Tanpa pilihan, hanya mencetak jumlah dan perkiraan biayanya.
  *   --contoh       satu kalimat untuk tiap pembaca
  *   --buat         semua ucapan yang belum ada
+ *   --borong [N]   sama, tetapi lewat Batch API: setengah harga dan tidak memakai jatah harian; N membatasi jumlahnya
  *   --lagu         lagu yang belum ada
  *   --ulang a,b    merekam ulang ucapan itu
  *   --batas N      berhenti pada biaya N rupiah (bawaan 20000)
@@ -81,14 +82,64 @@ async function record(u: Ucapan) {
   }, biaya(durasi(u) * 1.3, new Date()))
   const audio = answer.steps?.flatMap((s: any) => (s.type === 'model_output' ? s.content : [])).filter((c: any) => c.type === 'audio').at(-1)
   if (!audio) throw new Error(`tanpa audio: ${u.text}`)
-  const file = `${RAW}/${u.id}.wav`, data = Buffer.from(audio.data, 'base64')
+  await keep(u, audio.data)
+}
+/** Menyimpan rekaman mentah dan mencatat biayanya. */
+async function keep(u: Ucapan, base64: string, share = 1) {
+  const file = `${RAW}/${u.id}.wav`, data = Buffer.from(base64, 'base64')
   if (data.subarray(0, 4).toString() === 'RIFF') writeFileSync(file, data)
   else {
     writeFileSync(`${file}.pcm`, data)
     await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', `${file}.pcm`, file])
     rmSync(`${file}.pcm`)
   }
-  pay(biaya(await seconds(file), new Date()))
+  pay(biaya(await seconds(file), new Date()) * share)
+}
+
+/** Borongan yang sudah dikirim dan belum diambil, supaya tidak dikirim dan dibayar dua kali. */
+const PENDING = `${RAW}/borongan.json`
+const pending = (): string[] => (existsSync(PENDING) ? JSON.parse(readFileSync(PENDING, 'utf8')) : [])
+const HALF = 0.5, GROUP = 90
+async function sendBatch(list: Ucapan[]) {
+  const cost = perkiraan(list, new Date()) * HALF * 1.3
+  if (spent() + cost > LIMIT) throw new Habis(`berhenti di batas Rp${LIMIT}`)
+  const requests = list.map((u) => ({
+    request: {
+      contents: [{ role: 'user', parts: [{ text: u.text, speechMetadata: { style: u.gaya } }] }],
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: SUARA[u.pembaca].voice } } },
+    }, metadata: { key: u.id },
+  }))
+  const answer = await ask('models/gemini-3.8-flash-tts:batchGenerateContent', { batch: { displayName: 'suara', inputConfig: { requests: { requests } } } }, cost)
+  writeFileSync(PENDING, JSON.stringify([...pending(), answer.name]))
+  console.log('dikirim', answer.name, list.length, 'ucapan')
+}
+/** Menunggu semua borongan selesai, lalu menyimpan isinya. */
+async function collect() {
+  for (let quiet = 0; pending().length; quiet++) {
+    for (const name of pending()) {
+      let it: any
+      // Koneksi yang putus dicoba lagi di putaran berikutnya; hasilnya tetap tersimpan di Google.
+      try {
+        const res = await fetch(`${API}/${name}`, { headers: { 'x-goog-api-key': key() } })
+        if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`)
+        it = await res.json()
+      } catch (e) { console.log('belum terbaca:', (e as Error).message); continue }
+      const state = String(it.metadata?.state ?? it.state)
+      if (!it.done && !/SUCCEEDED|FAILED|CANCELLED|EXPIRED/.test(state)) { if (quiet % 10 === 0) console.log(new Date().toLocaleTimeString(), name, state); continue }
+      const box = it.response?.inlinedResponses ?? it.metadata?.output?.inlinedResponses ?? it.dest?.inlinedResponses, replies = box?.inlinedResponses ?? box ?? []
+      let saved = 0
+      for (const r of replies) {
+        const u = all.find((u) => u.id === r.metadata?.key), data = r.response?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData.data
+        if (!u || !data) { console.log('kosong:', r.metadata?.key, JSON.stringify(r.error ?? r.response ?? r).slice(0, 200)); continue }
+        await keep(u, data, HALF)
+        saved++
+      }
+      console.log(name, state, `${saved} tersimpan`, it.error ? JSON.stringify(it.error).slice(0, 300) : '')
+      if (!replies.length && !it.error) console.log('bentuk jawaban tak dikenal:', JSON.stringify(it).slice(0, 400))
+      writeFileSync(PENDING, JSON.stringify(pending().filter((n) => n !== name)))
+    }
+    if (pending().length) await new Promise((done) => setTimeout(done, 15_000))
+  }
 }
 /** Membuang hening di kedua ujung dan menyamakan kerasnya. */
 const TRIM = 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.12,areverse'
@@ -110,6 +161,12 @@ if (args.includes('--contoh')) {
 const redo = value('--ulang')?.split(',')
 if (redo) await inOrder(all.filter((u) => redo.includes(u.id)), async (u) => { await record(u); rmSync(`${OUT}/${u.id}.mp3`, { force: true }) })
 if (args.includes('--buat')) await inOrder(missing, record)
+if (args.includes('--borong')) {
+  await collect()
+  const left = all.filter((u) => !existsSync(`${RAW}/${u.id}.wav`)).slice(0, Number(value('--borong')) || Infinity)
+  for (let i = 0; i < left.length; i += GROUP) await sendBatch(left.slice(i, i + GROUP))
+  await collect()
+}
 if (args.includes('--lagu')) await inOrder(Object.entries(MUSIK).filter(([name]) => !existsSync(`${RAW}/${name}.mp3`)), async ([name, prompt]) => {
   const answer = await ask('models/lyria-3.5:generateContent', { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO', 'TEXT'] } }, LAGU)
   const part = answer.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)
