@@ -23,6 +23,8 @@ test('suara warung mengecil menurut jarak dan habis di 25 m', () => {
   expect(at(8)).toBeGreaterThan(at(20))
   expect(at(25)).toBe(0)
   expect(latar(k({ shop: 0, room: 'kos' })).warung).toBe(0)
+  // Di aula hanya terdengar hadirinnya.
+  expect(latar(k({ time: 'siang', shop: 0, room: 'aula', crowd: 0.3 }))).toEqual({ burung: 0, jangkrik: 0, hujan: 0, warung: 0, ramai: 0.3, tepuk: 0 })
 })
 test('semua kerasnya antara 0 dan 1', () => {
   for (const time of ['siang', 'sore', 'malam', 'hujan'] as const) for (const room of [null, 'kos'] as const) for (const shop of [0, 5, 100]) for (const n of [0, 1, 7]) {

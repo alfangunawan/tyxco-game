@@ -22,7 +22,7 @@ export function createStaging(g: Session, places: Places) {
   const current = (): Scene | null => g.meal ?? g.story.scene
   const members = () => { const s = current(); return s ? [...(s.who ? [s.who] : []), ...s.with] : [] }
   /** Adegan yang sedang disiapkan: tempat setiap teman, dan tempat pemain bila mereka berdiri. */
-  let staged: { scene: Scene; spots: Map<CastId, Spot>; slot: P2 | null; center: P2 } | null = null
+  let staged: { scene: Scene; spots: Map<CastId, Spot>; slot: P2 | null; center: P2; acting: boolean } | null = null
   const settle = (id: CastId) => { const { pos, heading, pose, y } = staged!.spots.get(id)!; cast.place(id, pos, heading, pose, y) }
 
   /** Ruang sidang: penguji di mejanya, tim di samping layar, dan sisanya di kursi penonton. */
@@ -32,6 +32,20 @@ export function createStaging(g: Session, places: Places) {
       const chair = CHAIR[id], beside = TEAM.indexOf(id)
       return chair ? { ...spots[chair], pose: 'duduk' as const } : beside >= 0 ? { ...spots[`tim${beside + 1}`], pose: 'berdiri' as const } : { ...seats[audience.indexOf(id) + 1], pose: 'duduk' as const }
     })
+  }
+  /** Di aula selama acara: rektor di mimbar atau di tengah panggung, dan teman-teman di kursi depan. */
+  const ceremony = (ids: CastId[]) => {
+    const { spots, seats } = g.here.room!, friends = ids.filter((id) => id !== 'rektor')
+    return ids.map((id) => (id === 'rektor' ? { ...spots[g.story.step?.kind === 'main' ? 'rektor' : 'mimbar'], pose: 'berdiri' as const } : { ...seats[friends.indexOf(id) + 1], pose: 'duduk' as const }))
+  }
+  /** Setelah turun panggung semuanya berkumpul di depannya, dan rektor tetap di atas. */
+  const together = (ids: CastId[], center: P2, toward: number) => {
+    const friends = ids.filter((id) => id !== 'rektor'), around = circle(center, toward, friends.length)
+    return ids.map((id) => ({ ...(id === 'rektor' ? g.here.room!.spots.rektor : around[friends.indexOf(id)]), pose: 'berdiri' as const }))
+  }
+  /** Kamera di aula: ke panggung selama ada yang bicara di sana, atau ke deretan kursi depan. */
+  const watch = (stage: boolean) => {
+    g.shot = stage ? { eye: new THREE.Vector3(0.25, 1.75, -3.2), look: new THREE.Vector3(2.3, 2.1, -11.2) } : { eye: new THREE.Vector3(-2.2, 1.45, -8.1), look: new THREE.Vector3(-2.85, 1, -5.2) }
   }
   /** Pemain di belakang podium, dan kamera melihat seisi ruangan dari belakangnya. */
   const present = () => {
@@ -46,21 +60,24 @@ export function createStaging(g: Session, places: Places) {
    */
   const stage = (hidden: boolean) => {
     const scene = current(), { here, mover } = g
-    if (!hidden && scene && staged?.scene === scene) return
+    const acting = g.story.step?.kind === 'main' && g.story.step.game === 'panggung'
+    if (!hidden && scene && staged?.scene === scene && staged.acting === acting) return
     if (hidden || !scene) { cast.hideAll(); staged = null }
     if (!scene || roomOf(scene.at) !== g.room) return
     const ids = members(), n = ids.length
     // Tempat duduk pertama disisakan untuk pemain.
-    const seats = seatsAt(scene.at)
+    const seats = g.room === 'aula' && !acting && scene.who !== 'rektor' ? null : seatsAt(scene.at)
     const center = seats ? seats[0].pos : places.meetingAt(scene.at)
     const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
     const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: here.room?.lounge ? 'lesehan' as const : 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
-    const formal = roomOf(scene.at) === 'sidang', spots = formal ? hearing(ids) : seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
+    const formal = roomOf(scene.at) === 'sidang', spots = formal ? hearing(ids) : g.room === 'aula' ? (seats ? ceremony(ids) : together(ids, center, toward)) : seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
     staged = {
-      scene, center, slot: formal ? [...here.room!.spots.penyaji.pos] : seats ? null : free(opening(center, toward, n)),
+      scene, center, acting, slot: formal ? [...here.room!.spots.penyaji.pos] : seats ? null : free(opening(center, toward, g.room === 'aula' ? n - 1 : n)),
       spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
     }
     if (formal) { for (const id of ids) settle(id); return present() }
+    // Di aula orang tidak berjalan ke tempatnya: adegannya berganti di balik layar gelap.
+    if (g.room === 'aula') { for (const id of ids) settle(id); return }
     for (const [i, id] of ids.entries()) {
       const now = cast.where(id), { pos } = staged.spots.get(id)!
       if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
@@ -110,7 +127,7 @@ export function createStaging(g: Session, places: Places) {
   }
   /** Duduk bila tempatnya punya kursi, lalu kamera menyorot semuanya. */
   const join = (at: PlaceId) => {
-    const seats = seatsAt(at)
+    const seats = staged?.slot ? null : seatsAt(at)
     if (seats) { g.seat = seats[0]; g.seatAt = at }
     places.serve(shopOf(at), members().length + 1)
     for (const id of members()) if (cast.walking(id)) settle(id)
@@ -119,5 +136,5 @@ export function createStaging(g: Session, places: Places) {
   /** Tempat pertama di adegan sekarang. */
   const first = (): P2 | null => (staged ? [...staged.spots.values()][0].pos : null)
 
-  return { members, stage, catchUp, parade, canTalk, join, first }
+  return { watch, members, stage, catchUp, parade, canTalk, join, first }
 }

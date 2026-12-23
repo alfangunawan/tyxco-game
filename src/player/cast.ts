@@ -2,9 +2,10 @@ import type * as THREE from 'three'
 import { pointAt } from '../games/barisan.ts'
 import { routeLength } from '../map/route.ts'
 import type { P2 } from '../map/types.ts'
-import type { CastId } from '../story/story.ts'
+import { FRIENDS, type CastId } from '../story/story.ts'
 import { loadCharacter, type Character, type Gesture } from './character.ts'
 import { turnToward } from './movement.ts'
+import type { Side } from './toga.ts'
 
 const RUN_FROM = 2.6
 const PERSONAL_SPACE = 0.95
@@ -73,6 +74,7 @@ export class Cast {
   private people = new Map<CastId, Person>()
   private loading = new Map<CastId, Promise<void>>()
   private rest = false
+  private gowned = false
   private add: (o: THREE.Object3D) => void
   private create: (name: string) => Promise<Character>
   /** Tinggi lantai, untuk teman yang berjalan. */
@@ -91,6 +93,8 @@ export class Cast {
           this.people.set(id, { character, pos: [0, 0], heading: 0, pose: 'berdiri', shown: false, path: [], speed: 0 })
           this.add(character.object)
           if (this.rest) void character.loadRest()
+          // Rektor selalu bertoga; yang lain mengikuti acaranya.
+          character.toga(id === 'rektor' || (this.gowned && FRIENDS.includes(id)))
         }))
       }
       return this.loading.get(id)!
@@ -102,6 +106,14 @@ export class Cast {
     this.rest = true
     await Promise.all([...this.people.values()].map((p) => p.character.loadRest()))
   }
+
+  /** Teman-teman memakai atau melepas toga; dipanggil selagi layar gelap. */
+  toga(on: boolean) {
+    this.gowned = on
+    for (const id of FRIENDS) this.people.get(id)?.character.toga(on)
+  }
+  cap(id: CastId): THREE.Object3D | null { return this.people.get(id)?.character.cap ?? null }
+  tassel(id: CastId, side: Side) { this.people.get(id)?.character.tassel(side) }
 
   place(id: CastId, pos: P2, heading: number, pose: Person['pose'], y = 0) {
     const p = this.people.get(id)

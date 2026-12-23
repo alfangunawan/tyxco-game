@@ -30,6 +30,8 @@ export interface MiniGame {
   linger?(dt: number): void
   /** Tujuan yang ditunjukkan di peta. */
   goal?(): P2 | null
+  /** Kerasnya tepuk tangan, 0 sampai 1. */
+  applause?(): number
   /** Titik orang yang mendorong pemain ke samping. */
   solids?(): P2[]
 }

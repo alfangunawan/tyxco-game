@@ -6,7 +6,9 @@ import { nearestRoadPoint, RADIUS } from '../player/movement.ts'
 import { eat } from '../story/status.ts'
 import type { PlaceId } from '../story/story.ts'
 import { createDishes } from '../world/dishes.ts'
+import { fillHall } from '../world/audience.ts'
 import { createDormRoom } from '../world/rooms/asrama.ts'
+import { createHall } from '../world/rooms/aula.ts'
 import { daylight, furnish, type RoomPaint } from '../world/rooms/builder.ts'
 import { createKosRoom } from '../world/rooms/kos.ts'
 import { createLab } from '../world/rooms/lab.ts'
@@ -26,9 +28,11 @@ const LAB_SEATS = [10, 11]
 /** Dua tempat di bangku danau; pemain di sebelah lampu. */
 const BANGKU_SEATS: Seat[] = [0.3, -0.3].map((side) => ({ pos: [BANGKU.pos[0] + Math.cos(BANGKU.heading) * side, BANGKU.pos[1] - Math.sin(BANGKU.heading) * side], heading: BANGKU.heading }))
 
-const ROOMS = { kamar: createDormRoom, kelas: createLab, kos: createKosRoom, sidang: createHearingRoom }
+/** Jumlah semester yang harus selesai sebelum pintunya bisa dibuka. */
+const OPENS: Partial<Record<RoomId, number>> = { kos: 2, aula: 8 }
+const ROOMS = { kamar: createDormRoom, kelas: createLab, kos: createKosRoom, sidang: createHearingRoom, aula: createHall }
 export type RoomId = keyof typeof ROOMS
-export const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', kos: 'Masuk kos', sidang: 'Masuk ruang sidang', keluar: 'Keluar' }
+export const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', kos: 'Masuk kos', sidang: 'Masuk ruang sidang', aula: 'Masuk aula', keluar: 'Keluar' }
 
 export type Places = ReturnType<typeof createPlaces>
 
@@ -43,9 +47,10 @@ export function createPlaces(g: Session) {
     if (!interiors.has(id)) interiors.set(id, (async () => {
       const it = ROOMS[id](await (paint ??= world.paint()))
       await furnish(it)
+      if (id === 'aula') await fillHall(it)
       it.group.visible = false
       world.add(it.group)
-      return { walls: new Collider(it.solids), view: new Collider(it.walls), floor: { height: () => 0, ceiling: () => it.height }, room: it }
+      return { walls: new Collider(it.solids), view: new Collider(it.walls), floor: { height: it.rise ?? (() => 0), ceiling: () => it.height }, room: it }
     })())
     return interiors.get(id)!
   }
@@ -60,7 +65,7 @@ export function createPlaces(g: Session) {
     return !g.room && distance(g.mover.pos, placeAt(at)) < (shopOf(at) ? 4 : ARRIVED)
   }
   /** Kursi yang dipakai di tempat itu; yang pertama untuk pemain. */
-  const seatsAt = (at: PlaceId): Seat[] | null => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => g.here.room!.seats[i]) : at === 'kos' ? g.here.room!.seats : at === 'bangku' ? BANGKU_SEATS : null)
+  const seatsAt = (at: PlaceId): Seat[] | null => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => g.here.room!.seats[i]) : at === 'kos' || at === 'aula' ? g.here.room!.seats : at === 'bangku' ? BANGKU_SEATS : null)
 
   const dishes = new Map<string, THREE.Group>()
   /** Menghidangkan makanan di depan `n` orang di warung itu; null membereskan meja. */
@@ -99,6 +104,8 @@ export function createPlaces(g: Session) {
     if (place.room) {
       place.room.group.visible = true
       daylight(place.room, world.time())
+      // Setelah hari wisuda aulanya kosong.
+      if (place.room.audience) place.room.audience.visible = g.story.chapter !== null
       if (place.room.items.kartu) place.room.items.kartu.visible = g.story.step?.kind === 'ambil'
     }
     world.indoors(place.room !== null)
@@ -117,6 +124,8 @@ export function createPlaces(g: Session) {
     const shop = shopOf(at), [x, z] = placeAt(at)
     if (g.here.room) put([...g.here.room.spawn.pos], g.here.room.spawn.heading)
     else if (at === 'asrama') outdoorsAt(DOORS.kamar)
+    // Menghadap gedungnya, supaya latarnya bukan lapangan.
+    else if (at === 'gedung') { const [ex, ez] = DOORS.aula, turn = Math.atan2(ex - x, ez - z); put(free([x - Math.sin(turn) * 2.4, z - Math.cos(turn) * 2.4]), turn) }
     else if (shop) put([...shop.inside], Math.atan2(shop.inside[0] - shop.door[0], shop.inside[1] - shop.door[1]))
     else put(free([x, z + 2.4]), Math.PI)
   }
@@ -125,9 +134,9 @@ export function createPlaces(g: Session) {
   const doorway = (): RoomId | 'keluar' | null => {
     if (g.seat || g.riding || g.active) return null
     if (g.here.room) return distance(g.mover.pos, g.here.room.door) < DOOR_DISTANCE ? 'keluar' : null
-    // Kamar kos baru ditempati di semester 3; sebelum itu isinya membocorkan cerita.
-    return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE && (id !== 'kos' || g.story.semesters >= 2)) ?? null
+    // Kamar kos baru ditempati di semester 3, dan aula baru dibuka di hari wisuda; sebelum itu isinya membocorkan cerita.
+    return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE && g.story.semesters >= (OPENS[id] ?? 0)) ?? null
   }
 
-  return { free, lake, roomOf, shopOf, placeAt, meetingAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }
+  return { loadRoom, free, lake, roomOf, shopOf, placeAt, meetingAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }
 }

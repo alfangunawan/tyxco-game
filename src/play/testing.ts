@@ -76,6 +76,9 @@ export function exposeForTests(g: Session, { mixer, places, staging, barisan: li
       inShop: (i: number) => Math.hypot(g.mover.pos[0] - shops[i].inside[0], g.mover.pos[1] - shops[i].inside[1]) < 1,
       furnished: () => world.furnished(),
       room: () => g.room,
+      gowned: () => ['pemain' as const, ...FRIENDS].filter((id) => (id === 'pemain' ? g.player.cap : cast.cap(id))),
+      /** Hadirin aula terlihat. */
+      audience: () => g.here.room?.audience?.visible ?? null,
       spawn: () => g.here.room?.spawn.pos,
       atDoor: (id: RoomId) => { put(free(DOORS[id]), 0); return g.mover.pos },
       toExit: () => { if (g.here.room) put([...g.here.room.door], 0) },

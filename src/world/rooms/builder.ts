@@ -38,6 +38,15 @@ export interface Interior {
   lounge?: boolean
   /** Mengganti isi layar proyektor. */
   slide?(lines: string[]): void
+  /** Kursi hadirin, dan kursi pimpinan di panggung. */
+  others?: Spot[]
+  leaders?: Spot[]
+  /** Hadirin yang bergerak; `applause` 0 sampai 1. */
+  crowd?(dt: number, applause: number): void
+  /** Semua hadirin. */
+  audience?: THREE.Object3D
+  /** Tinggi lantai bila tidak datar, misalnya panggung. */
+  rise?(p: P2): number
 }
 /** Material bersama; tanpa itu dipakai cat polos. Semuanya kecuali lantai memakai warna titik. */
 export interface RoomPaint { wall?: THREE.Material; floor?: THREE.Material; wood?: THREE.Material; cloth?: THREE.Material }
@@ -181,7 +190,7 @@ export function glow(w: number, h: number, color: number, strength: number): THR
 }
 
 /** Tulisan beberapa baris pada bidang datar menghadap selatan. Null di luar browser. */
-export function page(lines: string[], w: number, h: number, look: { paper: string; ink: string; font: string; size: number }, emit = 0): THREE.Mesh | null {
+export function page(lines: string[], w: number, h: number, look: { paper: string; ink: string; font: string; size: number; weight?: number; center?: boolean }, emit = 0): THREE.Mesh | null {
   const blank = typeof document === 'undefined' ? null : sign('', w, h, { board: look.paper, ink: look.ink })
   if (!blank) return null
   const material = blank.material as THREE.MeshStandardMaterial, canvas = material.map!.image as HTMLCanvasElement
@@ -192,8 +201,10 @@ export function page(lines: string[], w: number, h: number, look: { paper: strin
   g.fillRect(0, 0, canvas.width, canvas.height)
   g.fillStyle = look.ink
   g.textBaseline = 'top'
-  g.font = `${look.size}px ${look.font}`
-  lines.forEach((line, i) => g.fillText(line, canvas.width * 0.06, canvas.height * 0.08 + i * look.size * 1.45))
+  g.font = `${look.weight ?? 400} ${look.size}px ${look.font}`
+  if (look.center) g.textAlign = 'center'
+  // Tulisan yang terlalu lebar dirapatkan oleh `fillText`.
+  lines.forEach((line, i) => g.fillText(line, canvas.width * (look.center ? 0.5 : 0.06), canvas.height * 0.08 + i * look.size * 1.45, canvas.width * 0.9))
   if (emit) Object.assign(material, { emissive: hex(0xffffff), emissiveMap: material.map, emissiveIntensity: emit, color: hex(0x222222) })
   return blank
 }

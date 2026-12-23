@@ -4,6 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { loadTexture, tryLoad } from '../core/assets.ts'
 import type { Grip } from '../world/motor.ts'
 import { curl, point, reach } from './reach.ts'
+import { createToga, type Side, type Toga } from './toga.ts'
 
 export type Action = 'idle' | 'walk' | 'run' | 'wave' | 'sit'
 /** Isyarat badan atas, bisa dipakai sambil berdiri atau duduk. */
@@ -32,6 +33,11 @@ export interface Character {
   lounge(on: boolean): void
   /** Memuat gerak yang ditunda. */
   loadRest(): Promise<void>
+  /** Memakai atau melepas toga beserta topinya. */
+  toga(on: boolean): void
+  tassel(side: Side): void
+  /** Topi yang sedang dipakai. */
+  readonly cap: THREE.Object3D | null
 }
 
 function fbx(path: string) {
@@ -125,7 +131,7 @@ export async function loadCharacter(name: string): Promise<Character> {
     capsule.position.y = 0.88
     capsule.castShadow = true
     object.add(capsule)
-    return { object, play() {}, gesture() {}, update() {}, ride() {}, lounge() {}, async loadRest() {} }
+    return { object, play() {}, gesture() {}, update() {}, ride() {}, lounge() {}, async loadRest() {}, toga() {}, tassel() {}, cap: null }
   }
 
   object.add(model)
@@ -200,7 +206,7 @@ export async function loadCharacter(name: string): Promise<Character> {
       if (toe) point(foot, toe, bend.set(-out, -0.12, 0.35).normalize().applyQuaternion(turn))
     }
   }
-  let low = false
+  let low = false, gown: Toga | null = null
   const character: Character = {
     object,
     play(action) { current = action; pose() },
@@ -211,6 +217,7 @@ export async function loadCharacter(name: string): Promise<Character> {
       mixer.update(Math.min(dt, 0.1))
       if (grip) hold(grip)
       else if (low) crossLegs()
+      if (gown?.on) gown.update()
     },
     ride(next) {
       grip = next
@@ -221,6 +228,9 @@ export async function loadCharacter(name: string): Promise<Character> {
       low = on
     },
     async loadRest() { learn(await loadClips(LATER)); pose() },
+    toga(on) { if (on) gown ??= createToga(name, model, object); if (gown) gown.on = on },
+    tassel(side) { gown?.tassel(side) },
+    get cap() { return gown?.on ? gown.cap : null },
   }
   character.play('idle')
   mixer.update(0)

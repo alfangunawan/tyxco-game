@@ -27,6 +27,8 @@ import { createRain, wetness } from './world/rain.ts'
 import { buildingSigns, createLamps, createSigns, LAMP_HEIGHT, lampSpots } from './world/street.ts'
 import { createBangku } from './world/bangku.ts'
 import { daylight, furnish } from './world/rooms/builder.ts'
+import { fillHall } from './world/audience.ts'
+import { createHall } from './world/rooms/aula.ts'
 import { createKosRoom } from './world/rooms/kos.ts'
 import { createSukabirus, poleLamps } from './world/sukabirus.ts'
 import { createDishes } from './world/dishes.ts'
@@ -220,11 +222,15 @@ async function start() {
     await furnish(kos)
     daylight(kos, 'malam')
     addToWorld(kos.group, scene)
-    kos.group.visible = false
-    /** Mendudukkan keenamnya: di warteg, atau lesehan di kamar kos. */
-    const sit = (home: boolean) => six.forEach((c, i) => {
-      const { pos, heading } = (home ? kos.seats : seats)[i]
-      c.object.position.set(pos[0], home ? 0 : ground.height(pos), pos[1])
+    const hall = createHall(await roomPaint())
+    await fillHall(hall)
+    addToWorld(hall.group, scene)
+    kos.group.visible = hall.group.visible = false
+    /** Mendudukkan keenamnya: di warteg, lesehan di kamar kos, atau bertoga di aula. */
+    const sit = (home: boolean, formal = false) => six.forEach((c, i) => {
+      const { pos, heading } = (home ? kos.seats : formal ? hall.seats : seats)[i]
+      c.toga(formal)
+      c.object.position.set(pos[0], home || formal ? 0 : ground.height(pos), pos[1])
       c.object.rotation.y = heading
       c.lounge(home)
       c.play('sit')
@@ -233,7 +239,7 @@ async function start() {
     for (const o of [player.object, motor.object, dishes, ...line.map((c) => c.object)]) addToWorld(o)
     for (const c of six) addToWorld(c.object, scene)
     sit(false)
-    return { player, line, six, dishes, kos, sit }
+    return { player, line, six, dishes, kos, hall, sit }
   }
   let settled = false, changing = false
   let bench = params.has('bench') ? new Bench(params.get('bench')) : null
@@ -249,8 +255,14 @@ async function start() {
     }
     if (settled && !changing && bench?.update(camera, dt)) bench = null
     if (models) {
-      const here = bench?.spot, home = here === 'kos-berenam', eating = here === 'warteg-berenam' || home, marching = here === 'barisan'
-      models.dishes.visible = eating && !home
+      const here = bench?.spot, home = here === 'kos-berenam', formal = here === 'aula', eating = here === 'warteg-berenam' || home || formal, marching = here === 'barisan'
+      models.dishes.visible = here === 'warteg-berenam'
+      if (models.hall.group.visible !== formal) {
+        models.hall.group.visible = formal
+        models.sit(false, formal)
+        indoors(formal)
+      }
+      if (formal) models.hall.crowd!(dt, 1)
       if (models.kos.group.visible !== home) {
         models.kos.group.visible = home
         models.sit(home)

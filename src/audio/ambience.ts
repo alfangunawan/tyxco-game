@@ -16,7 +16,7 @@ const BIRDS: Record<TimeOfDay, number> = { siang: 0.5, sore: 0.65, malam: 0, huj
 
 /** Seberapa keras tiap suara sekitar, 0 sampai 1. */
 export function latar({ time, room, shop, crowd, applause }: Keadaan): Record<Latar, number> {
-  const outside = room ? INDOORS : 1
+  const outside = room === 'aula' ? 0 : room ? INDOORS : 1
   return {
     burung: BIRDS[time] * outside, jangkrik: time === 'malam' ? 0.55 * outside : 0, hujan: time === 'hujan' ? 0.8 * outside : 0,
     warung: room ? 0 : 0.7 * clamp(1 - shop / SHOP_RANGE) ** 2, ramai: clamp(crowd), tepuk: clamp(applause),

@@ -85,7 +85,7 @@ export async function createPlay(world: World): Promise<Play> {
   motor.update(g.bike, 0)
   world.add(player.object)
   world.add(motor.object)
-  cast.floor = ground.height
+  cast.floor = (p) => g.here.floor.height(p)
 
   let menuShownAt = 0, ran = 0, afterTalk = () => {}
   /** Menutup potret yang sedang ditampilkan. */
@@ -121,7 +121,9 @@ export async function createPlay(world: World): Promise<Play> {
   }
   /** Teman berjalan duluan bila langkah berikutnya pergi bareng. */
   const setOff = () => { const s = g.story.step; if (s?.kind === 'pergi' && s.ride && !g.room) staging.parade() }
-  const settleIn = () => { bringMotor(); stage(true); setOff() }
+  /** Berganti pakaian hanya di balik layar gelap. */
+  const dress = () => { const on = !!g.story.mission?.toga; player.toga(on); cast.toga(on) }
+  const settleIn = () => { dress(); bringMotor(); stage(true); setOff() }
   const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); await cast.load([...FRIENDS, ...g.story.people]); settleIn(); await world.prepare() })
   const enter = (id: RoomId) => travel(() => places.arrive(id))
 
@@ -148,6 +150,7 @@ export async function createPlay(world: World): Promise<Play> {
     cast.speaker = speaker
     const others = members().filter((id) => id !== speaker)
     cast.mood = new Map(line?.laugh ? others.map((id) => [id, 'laugh']) : line?.cheer ? others.map((id, i) => [id, !g.room && i % 2 ? 'cheer' : 'clap']) : [])
+    if (g.room === 'aula' && g.seat) { if (line) staging.watch(!line.self && (!speaker || speaker === 'rektor')); else g.shot = null }
     player.gesture(line?.self ? 'talk' : line?.laugh ? 'laugh' : null)
     if (!g.talk || line) return
     g.talk = null
@@ -238,6 +241,8 @@ export async function createPlay(world: World): Promise<Play> {
       (async () => {
         await cast.load([...FRIENDS, ...g.story.people])
         g.route ??= createRouter(map)
+        // Aula penuh orang butuh beberapa detik, jadi disiapkan di balik kartu bab.
+        if (chapter?.missions.some((m) => m.steps.some((s) => 'at' in s && s.at === 'aula'))) await places.loadRoom('aula')
         stopGames()
         if (g.riding) getOff()
         if (mission) { await setTime(mission.time, 0); await places.arrive(g.story.place!) }
@@ -390,8 +395,10 @@ export async function createPlay(world: World): Promise<Play> {
   const listen = () => {
     mixer.pause(away || g.menu.open)
     motion.engine(g.riding ? g.bike.speed : null)
-    if (g.playing) mixer.loop(latar({ time: world.time(), room: g.room, shop: Math.min(...shops.map((s) => distance(g.mover.pos, s.inside))), crowd: 0, applause: 0 }))
+    if (g.playing) mixer.loop(latar({ time: world.time(), room: g.room, shop: Math.min(...shops.map((s) => distance(g.mover.pos, s.inside))), crowd: g.here.room?.audience?.visible ? 0.3 : 0, applause: applause() }))
   }
+  /** Tepuk tangan di aula: dari acaranya, atau saat ada baris yang disoraki. */
+  const applause = () => (g.room === 'aula' ? Math.max(g.active?.applause?.() ?? 0, g.talk?.current?.cheer ? 0.8 : 0) : 0)
   let guide: { goal: P2; from: P2; path: P2[] } | null = null
   /** Tujuan sekarang di peta, beserta rute yang dihitung ulang setelah pemain cukup jauh berpindah. */
   const showGoal = () => {
@@ -455,6 +462,7 @@ export async function createPlay(world: World): Promise<Play> {
     motor.headlight(world.time() === 'malam', g.riding)
     if (!g.riding) showPlayer(dt)
     for (const o of g.here.room?.moving ?? []) o.rotation.y += dt * 9
+    g.here.room?.crowd?.(dt, applause())
     staging.catchUp()
     listen()
     const { shot, seat, room, playing } = g

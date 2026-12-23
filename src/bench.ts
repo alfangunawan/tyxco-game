@@ -26,6 +26,8 @@ export const BENCH_SPOTS: [string, number, number, TimeOfDay?][] = [
   ['sukabirus-malam', -205, 512, 'malam'], ['nanas-hujan', -92, -213, 'hujan'],
   // Di dalam kamar kos; koordinatnya milik ruangan itu.
   ['kos-berenam', 1.05, -1.05, 'malam'],
+  // Di lorong aula, di antara hadirin; semuanya bertoga dan yang di dekat lorong bertepuk tangan.
+  ['aula', 0, -3.2],
 ]
 const SECONDS_PER_SPOT = 7
 /** Awal tiap titik memuat shader, tekstur, dan geometri baru, jadi tidak ikut dihitung. */
