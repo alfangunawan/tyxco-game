@@ -6,7 +6,7 @@ import { loadModel, loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
 import { PLACES } from './map/places.ts'
 import type { MapData, P2 } from './map/types.ts'
-import { loadCharacter } from './player/character.ts'
+import { crowd, loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { createPlay, START } from './play.ts'
 import { browserStorage } from './core/storage.ts'
@@ -23,6 +23,7 @@ import { createMotor } from './world/motor.ts'
 import { buildPlants, NOT_REFLECTED, scatter, type Plants } from './world/plants.ts'
 import { buildingSigns, createLamps, createSigns, lampSpots } from './world/street.ts'
 import { createSukabirus } from './world/sukabirus.ts'
+import { createDishes } from './world/dishes.ts'
 import { createTanjakan, createWartegDanis } from './world/warung.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
 
@@ -189,10 +190,22 @@ async function start() {
     addToWorld(lamps.group)
   }
 
-  const models = params.has('bench') ? { player: await loadCharacter('pemain'), motor } : null
-  if (models) { addToWorld(models.player.object); addToWorld(motor.object) }
+  const models = params.has('bench') ? await benchModels() : null
+  /** Pemain dan motor di setiap titik uji, berenam di warteg, dan barisan delapan orang. */
+  async function benchModels() {
+    const names = ['pemain', 'ario', 'danis', 'zharif', 'alifio', 'fadhlan'], { seats, tableTop } = shops[1]
+    const [player, line, ...six] = await Promise.all([loadCharacter('pemain'), crowd(names.slice(2), 8), ...names.map((n) => loadCharacter(n))])
+    six.forEach((c, i) => {
+      c.object.position.set(seats[i].pos[0], ground.height(seats[i].pos), seats[i].pos[1])
+      c.object.rotation.y = seats[i].heading
+      c.play('sit')
+    })
+    const dishes = createDishes(seats, tableTop)
+    for (const o of [player.object, motor.object, dishes, ...line.map((c) => c.object), ...six.map((c) => c.object)]) addToWorld(o)
+    return { player, line, six, dishes }
+  }
   let settled = false
-  let bench = params.has('bench') ? new Bench() : null
+  let bench = params.has('bench') ? new Bench(params.get('bench')) : null
   if (bench) view.autoScale = false
 
   let last = performance.now()
@@ -201,11 +214,24 @@ async function start() {
     last = now
     if (settled && bench?.update(camera, dt)) bench = null
     if (models) {
+      const here = bench?.spot, eating = here === 'warteg-berenam', marching = here === 'barisan'
+      models.dishes.visible = eating
+      for (const c of models.six) { c.object.visible = eating; if (eating) c.update(dt) }
+      models.player.object.visible = motor.object.visible = !eating
       const { x: cx, z: cz } = camera.position, yaw = camera.rotation.y, at = (d: number, s: number): P2 => [cx - Math.sin(yaw) * d + Math.cos(yaw) * s, cz - Math.cos(yaw) * d - Math.sin(yaw) * s]
       const [px, pz] = at(3.5, -0.7)
       models.player.object.position.set(px, 0, pz)
       models.player.play('walk')
       models.player.update(dt, 1.4)
+      models.line.forEach((c, i) => {
+        c.object.visible = marching
+        if (!marching) return
+        const [lx, lz] = at(5 + Math.floor(i / 2) * 1.15, 0.6 + (i % 2) * 0.95)
+        c.object.position.set(lx, 0, lz)
+        c.object.rotation.y = yaw + Math.PI
+        c.play('walk')
+        c.update(dt, 2.2)
+      })
       motor.update({ pos: at(4.5, 1), heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }, dt)
     }
     play?.update(dt)

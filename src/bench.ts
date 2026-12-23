@@ -21,6 +21,7 @@ export function benchResult(frames: Frame[]): BenchResult {
 /** Titik uji [x, z]. */
 export const BENCH_SPOTS: [string, number, number][] = [
   ['tokong-nanas', -92, -213], ['danau-galau', 45, -185], ['tult', -314, -628], ['asrama', -315, -470], ['rektorat', -36, -112], ['tanjakan', -62, 512],
+  ['warteg-berenam', -215.9, 505.6], ['barisan', 10, -196],
 ]
 const SECONDS_PER_SPOT = 7
 /** Awal tiap titik memuat shader, tekstur, dan geometri baru, jadi tidak ikut dihitung. */
@@ -30,17 +31,27 @@ const WARM_UP = 2
 export class Bench {
   private time = 0
   private frames: Frame[] = []
+  private spots: typeof BENCH_SPOTS
+
+  /** `only`: nama satu titik, supaya bisa diukur sendiri dengan cepat. */
+  constructor(only: string | null = null) {
+    const chosen = BENCH_SPOTS.filter(([name]) => name === only)
+    this.spots = chosen.length ? chosen : BENCH_SPOTS
+  }
+
+  /** Titik yang sedang diuji. */
+  get spot(): string { return this.current[0] }
+  private get current() { return this.spots[Math.min(this.spots.length - 1, Math.floor(this.time / SECONDS_PER_SPOT))] }
 
   update(camera: PerspectiveCamera, dt: number): boolean {
-    const spot = BENCH_SPOTS[Math.floor(this.time / SECONDS_PER_SPOT)]
     const passed = this.time % SECONDS_PER_SPOT
-    if (passed > WARM_UP) this.frames.push({ spot: spot[0], ms: dt * 1000 })
+    if (passed > WARM_UP) this.frames.push({ spot: this.spot, ms: dt * 1000 })
     this.time += dt
-    if (this.time >= BENCH_SPOTS.length * SECONDS_PER_SPOT) {
+    if (this.time >= this.spots.length * SECONDS_PER_SPOT) {
       ;(window as unknown as { __bench: BenchResult }).__bench = benchResult(this.frames)
       return true
     }
-    const [, x, z] = BENCH_SPOTS[Math.floor(this.time / SECONDS_PER_SPOT)]
+    const [, x, z] = this.current
     const turn = Math.max(0, (this.time % SECONDS_PER_SPOT) - WARM_UP) / (SECONDS_PER_SPOT - WARM_UP)
     camera.position.set(x, 1.7, z)
     camera.rotation.set(0, turn * Math.PI * 2, 0)

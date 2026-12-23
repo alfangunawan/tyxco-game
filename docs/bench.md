@@ -33,3 +33,20 @@ Sebelum dirampingkan, sedang mendapat 58,0 rata-rata dan 22,3 di titik terberat.
 Unduhan awal 54,2 MB di server dev (batas 60 MB). Perabot dan tekstur warung menyusul saat didekati.
 
 Setelah tinjauan akhir, sedang: 59,8 rata-rata, 45 di 1% terendah, titik terberat Rektorat 30,0; versi sebelumnya yang diukur berselang-seling 59,9 dan 49. Saat laptop dipakai pekerjaan lain, rata-ratanya sempat turun ke 56,6.
+
+## Tahap 3
+
+Delapan titik: enam titik lama ditambah `warteg-berenam` (enam orang duduk dengan hidangan di meja) dan `barisan` (delapan maba berjalan di tepi Danau Galau). Grafis sedang, laptop memakai baterai.
+
+| Keadaan | Rata-rata | 1% terendah | Titik terberat (1% terendah) |
+|---|---|---|---|
+| Laptop didinginkan ±2 menit | 59,9 | 50,8 | barisan 35,5 |
+| Setelah lama dipakai menguji, tiga kali | 59,0 / 59,4 / 51,1 | 21,8 / 30,0 / 19,0 | berpindah-pindah: TULT, barisan, warteg |
+
+Tanpa batas 60 Hz, titik barisan mendapat 62,7 fps dengan barisan dan 63,6 tanpa barisan, sedangkan adegan yang sama turun ke 47,1 dalam satu menit. Jadi penurunan pada baris kedua berasal dari laptop yang melambat setelah lama bekerja, bukan dari jumlah orang. Resolusi otomatis, yang dimatikan saat bench, menurunkan resolusi pada keadaan itu.
+
+Satu titik bisa diukur sendiri: `node tools/bench.ts sedang barisan`.
+
+Unduhan awal 51,6 MB di server dev (batas 60 MB), menjadi 62,2 MB setelah muatan susulan.
+
+`node tools/play.ts` memainkan bab 1 dalam 150 detik dan bab 2 dalam 44 detik, dengan percakapan dilewati cepat.

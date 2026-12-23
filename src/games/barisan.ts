@@ -69,3 +69,11 @@ export function formation(b: Barisan, path: P2[]): { pos: P2; heading: number }[
     return { pos: [x + Math.cos(heading) * side, z - Math.sin(heading) * side], heading }
   })
 }
+
+const ROOM = 0.6
+/** Orang yang berdiri di `p` bergeser secukupnya bila pemain mendekat. */
+export function aside(p: P2, player: P2): P2 {
+  const dx = p[0] - player[0], dz = p[1] - player[1], d = Math.hypot(dx, dz)
+  if (d >= ROOM) return p
+  return d < 1e-6 ? [p[0] + ROOM, p[1]] : [player[0] + (dx / d) * ROOM, player[1] + (dz / d) * ROOM]
+}

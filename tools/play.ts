@@ -1,54 +1,120 @@
 import { readFileSync } from 'node:fs'
-import { chromium, type Page } from 'playwright'
+import type { Page } from 'playwright'
 import { createRouter } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
+import { browser, idle, open, ROAM } from './game.ts'
 
-// Pakai: node tools/play.ts <folder>. Memainkan tiga alur sekaligus dan memotretnya.
-const dir = process.argv[2]
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu'] })
-
-async function begin(name: string) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(name, m.type(), m.text().slice(0, 300)))
-  page.on('pageerror', (e) => console.log(name, 'pageerror', e.message))
-  await page.goto('http://localhost:5178/')
-  await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 60_000 })
-  return page
-}
+// Pakai: node tools/play.ts <folder> [bab1] [bab2] [motor]. Tanpa pilihan, ketiganya dimainkan bersamaan (±3 menit).
+// Semua gerak lewat tombol, tanpa teleport; arah kamera diatur seperti mouse.
+const dir = process.argv[2], chosen = process.argv.slice(3)
 const shot = (page: Page, name: string) => page.screenshot({ path: `${dir}/p-${name}.png` })
-const start = (page: Page) => page.getByRole('button', { name: 'Mulai' }).click()
+const get = <T>(page: Page, code: string) => page.evaluate(`__test.${code}`) as Promise<T>
+const apart = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const step = (page: Page) => get<string | null>(page, 'step()')
 
-async function meeting() {
-  const page = await begin('ario')
-  await shot(page, 'layar'); await start(page); await page.waitForTimeout(700); await shot(page, 'awal')
-  await page.evaluate('__test.nearArio(); __test.look(1.2, 0.1)'); await page.waitForTimeout(300)
-  await page.keyboard.press('KeyE'); await page.waitForTimeout(700); await shot(page, 'ngobrol')
-  for (let i = 0; i < 3; i++) await page.keyboard.press('KeyE')
-  await shot(page, 'pilihan'); await page.keyboard.press('Digit1')
-  for (let i = 0; i < 4; i++) await page.keyboard.press('KeyE')
-  await page.waitForFunction('__test.time() === "sore"', null, { timeout: 20_000 })
-  await page.waitForTimeout(1200); await shot(page, 'sore')
-}
-
-async function walking() {
-  const page = await begin('jalan')
-  await start(page)
-  const go = async (code: string, ms: number) => {
-    await page.evaluate(code); await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyW')
-    await page.waitForTimeout(ms); await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft')
-    return JSON.stringify(await page.evaluate('__test.player().pos'))
+/** Berjalan melewati titik-titik itu sampai habis, atau sampai `until` terpenuhi. `run` memutuskan kapan berlari. */
+async function walk(page: Page, path: P2[], run: () => Promise<boolean> | boolean = () => false, until: () => Promise<boolean> | boolean = () => false) {
+  let running = false, last: P2 = [Infinity, 0], stuck = 0
+  await page.keyboard.down('KeyW')
+  for (const [i, to] of path.entries()) {
+    for (let n = 0; n < 4000; n++) {
+      const { pos } = await get<{ pos: P2 }>(page, 'player()')
+      if (apart(pos, to) < (i === path.length - 1 ? 0.5 : 1.5) || (await until())) break
+      await get(page, `look(${Math.atan2(pos[0] - to[0], pos[1] - to[1])})`)
+      const fast = await run()
+      if (fast !== running) { running = fast; await (fast ? page.keyboard.down('ShiftLeft') : page.keyboard.up('ShiftLeft')) }
+      stuck = apart(pos, last) < 0.01 ? stuck + 1 : 0
+      last = pos
+      if (stuck > 25) {
+        // Menyamping, seperti pemain yang tersangkut pohon atau orang.
+        console.log('tersangkut di', pos.map(Math.round), 'menuju', to.map(Math.round))
+        await page.keyboard.down('KeyD'); await page.waitForTimeout(500); await page.keyboard.up('KeyD')
+        stuck = 0
+      }
+      await page.waitForTimeout(40)
+    }
+    if (await until()) break
   }
-  console.log('jembatan ke barat dari x=-60 (tepi barat kolam x=-78):', await go('__test.teleport(-60, -230.03); __test.look(1.5)', 9000))
-  await shot(page, 'jembatan')
-  console.log('menabrak Tokong Nanas (sisi timur x=-119):', await go('__test.teleport(-113, -205); __test.look(1.5708)', 2500))
-  await shot(page, 'tabrak')
+  if (running) await page.keyboard.up('ShiftLeft')
+  await page.keyboard.up('KeyW')
 }
+/** Berjalan ke tujuan langkah sekarang lewat rute di peta. */
+async function follow(page: Page, run = () => true) {
+  const now = await step(page)
+  const goal = await get<P2>(page, 'goal()')
+  // Rute berakhir di jalan terdekat; sisanya lewat rumput.
+  const path = [...route((await get<{ pos: P2 }>(page, 'player()')).pos, goal), goal]
+  await walk(page, path, run, async () => (await step(page)) !== now || (now === 'ngobrol' && await page.getByText(/^E - (Ngobrol|Duduk)/).isVisible()))
+}
+async function talk(page: Page, name: string) {
+  const box = page.getByRole('dialog', { name: 'Percakapan' })
+  await box.waitFor({ timeout: 20_000 }); await page.waitForTimeout(600); await shot(page, name)
+  while (await box.isVisible()) {
+    await page.keyboard.press((await box.getByRole('button', { name: /^1/ }).count()) ? 'Digit1' : 'KeyE')
+    await page.waitForTimeout(150)
+  }
+}
+const press = async (page: Page, hint: RegExp) => { await page.getByText(hint).waitFor({ timeout: 15_000 }); await page.keyboard.press('KeyE') }
+async function photo(page: Page, name: string) {
+  await page.getByRole('img', { name: /^Potret/ }).waitFor({ timeout: 30_000 }); await page.waitForTimeout(700); await shot(page, name)
+  await page.keyboard.press('KeyE')
+}
+
+async function bab1() {
+  const page = await open('bab1'), began = Date.now()
+  await idle(page)
+  const { desk, door } = await get<{ desk: P2; door: P2 }>(page, 'points()')
+  await walk(page, [desk], undefined, () => page.getByText('E - Ambil').isVisible()); await shot(page, 'kamar')
+  await press(page, /^E - Ambil/)
+  await walk(page, [[0.2, 1.4], door], undefined, () => page.getByText('E - Keluar').isVisible())
+  await press(page, /^E - Keluar/)
+  await page.waitForFunction('__test.line()', null, { timeout: 30_000 }); await idle(page)
+  const line = () => get<{ behind: number } | null>(page, 'line()')
+  const from = (await get<{ pos: P2 }>(page, 'player()')).pos, lake = route(from, await get<P2>(page, 'lake()'))
+  const photos = setTimeout(() => void shot(page, 'barisan'), 20_000)
+  // Berlari hanya bila jaraknya melebar, lalu menunggu barisan berhenti.
+  await walk(page, lake, async () => ((await line())?.behind ?? 0) > 5, async () => !(await line()))
+  await page.waitForFunction('!__test.line()', null, { timeout: 60_000 }); clearTimeout(photos)
+  console.log('bab 1: barisan selesai', JSON.stringify((await get<{ nilai: number[] }>(page, 'status()')).nilai))
+  await follow(page); await press(page, /^E - Ngobrol/); await talk(page, 'ario')
+  await follow(page); await follow(page); await press(page, /^E - Ngobrol/); await talk(page, 'kelompok')
+  await page.waitForFunction('__test.step() === "ngobrol" && __test.time() === "sore"', null, { timeout: 30_000 }); await idle(page)
+  await follow(page); await press(page, /^E - Ngobrol/); await talk(page, 'sore')
+  await photo(page, 'potret1')
+  await page.waitForFunction('__test.mission() === "Praktikum"', null, { timeout: 20_000 }); await idle(page)
+  console.log(`bab 1 selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik`)
+}
+
+async function bab2() {
+  const page = await open('bab2', { ...ROAM, nama: 'Budi', bab: 1, status: { ...ROAM.status, nilai: [3.4], relasi: 43 } }), began = Date.now()
+  await idle(page)
+  const { seat } = await get<{ seat: P2 }>(page, 'points()')
+  await walk(page, [[3.85, seat[1] + 0.3]], undefined, () => page.getByText('E - Duduk').isVisible()); await shot(page, 'lab')
+  await press(page, /^E - Duduk/); await talk(page, 'praktikum')
+  for (const answer of ['53412', '264153', '356214']) {
+    for (const key of answer) { await page.keyboard.press(`Digit${key}`); await page.waitForTimeout(150) }
+    await page.keyboard.press('Enter')
+  }
+  await page.getByRole('heading', { name: 'Semua benar!' }).waitFor(); await page.keyboard.press('Enter')
+  await talk(page, 'kuis')
+  await page.waitForFunction('__test.mission() === "Makan bareng"', null, { timeout: 30_000 }); await idle(page)
+  // Berjalan sebentar bersama yang lain, lalu ikut rombongan.
+  const from = (await get<{ pos: P2 }>(page, 'player()')).pos, until = Date.now() + 15_000
+  await walk(page, route(from, await get<P2>(page, 'goal()')), undefined, () => Date.now() > until); await shot(page, 'berangkat')
+  await press(page, /^E - Ikut rombongan/)
+  await page.waitForFunction('__test.step() === "ngobrol"', null, { timeout: 20_000 }); await idle(page)
+  await press(page, /^E - Duduk/); await talk(page, 'warteg')
+  await photo(page, 'potret2')
+  await page.getByRole('heading', { name: 'Bersambung ke semester 3' }).waitFor(); await shot(page, 'bersambung'); await idle(page)
+  console.log(`bab 2 selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; status`, JSON.stringify(await get(page, 'status()')))
+}
+
 const route = createRouter(JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData)
 
 /** Naik motor dari Danau Galau ke Tanjakan memakai tombol, tanpa teleport, lalu berjalan masuk. */
 async function riding() {
-  const page = await begin('motor')
-  await start(page)
+  const page = await open('motor', ROAM)
+  await idle(page)
   await page.evaluate('__test.nearMotor()'); await page.waitForTimeout(300)
   await page.keyboard.press('KeyE')
   type Bike = { pos: P2; heading: number; speed: number }
@@ -98,20 +164,23 @@ async function riding() {
   await shot(page, 'motor-tiba')
   await page.keyboard.press('KeyE'); await page.waitForTimeout(300)
   // Jalan kaki ke bawah landaian, ke pintu, lalu ke dalam.
-  for (const to of [goal, shop.door, shop.inside]) {
-    await page.keyboard.down('KeyW')
-    for (let n = 0; n < 200; n++) {
-      const { pos } = await page.evaluate('__test.player()') as { pos: P2 }
-      if (Math.hypot(to[0] - pos[0], to[1] - pos[1]) < 0.5) break
-      await page.evaluate(`__test.look(${Math.atan2(pos[0] - to[0], pos[1] - to[1])})`)
-      await page.waitForTimeout(40)
-    }
-    await page.keyboard.up('KeyW')
-  }
+  await walk(page, [goal, shop.door, shop.inside])
   const arrived = await page.evaluate('__test.inShop(0)')
   console.log('sampai di dalam Tanjakan:', arrived)
   if (!arrived) process.exitCode = 1
   await page.waitForTimeout(500); await shot(page, 'tanjakan')
 }
-await Promise.all([meeting(), walking(), riding()])
+
+const flows = { bab1, bab2, motor: riding }
+// Bot yang tersangkut tidak boleh berjalan selamanya.
+setTimeout(() => { console.log('GAGAL: melewati 5 menit'); process.exit(1) }, 300_000).unref()
+await Promise.all(Object.entries(flows).filter(([name]) => !chosen.length || chosen.includes(name)).map(([name, run]) =>
+  run().catch(async (e) => {
+    console.log(name, 'GAGAL:', (e as Error).message.split('\n').slice(0, 4).join(' '))
+    for (const [i, page] of browser.contexts().flatMap((c) => c.pages()).entries()) {
+      await shot(page, `gagal-${name}-${i}`)
+      console.log(await page.evaluate('JSON.stringify([__test.mission(), __test.step(), __test.player(), __test.goal(), __test.where("ario"), __test.busy()])'))
+    }
+    process.exitCode = 1
+  })))
 await browser.close()

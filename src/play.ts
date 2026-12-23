@@ -613,7 +613,7 @@ export async function createPlay(world: World): Promise<Play> {
       if (mover.speed > WALK_SPEED + 0.5) ran += mover.speed * dt
       if (ran >= METERS_PER_ENERGY) { ran -= METERS_PER_ENERGY; story.apply({ energi: -1 }) }
       // Motor yang parkir dan orang lain mendorong pemain ke samping, bukan ditembus.
-      if (!seat && !shot) for (const [x, z] of [...(motor.object.visible ? [bike.pos] : []), ...cast.standing(), ...linePlaces()]) {
+      if (!seat && !shot) for (const [x, z] of [...(motor.object.visible ? [bike.pos] : []), ...cast.standing(), ...(game ? linePlaces() : [])]) {
         const dx = mover.pos[0] - x, dz = mover.pos[1] - z, away = Math.hypot(dx, dz)
         if (away < 0.6 && away > 1e-3) mover.pos = here.walls.move(mover.pos, [x + (dx / away) * 0.6, z + (dz / away) * 0.6], RADIUS)
       }
@@ -623,7 +623,13 @@ export async function createPlay(world: World): Promise<Play> {
       moveLine(game, dt)
       if (game.state !== 'jalan') endGame(game.state)
     } else if (!game && line.some((c) => c.object.visible)) {
-      for (const c of line) { c.play('idle'); c.update(dt) }
+      // Barisan yang sudah bubar memberi jalan kepada pemain.
+      for (const c of line) {
+        const { position } = c.object, [x, z] = barisan.aside([position.x, position.z], mover.pos)
+        position.set(x, ground.height([x, z]), z)
+        c.play('idle')
+        c.update(dt)
+      }
       if (distance(mover.pos, linePlaces()[0]) > 70) hideLine()
     }
     // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu.
@@ -683,7 +689,11 @@ export async function createPlay(world: World): Promise<Play> {
         line: () => game && { ...game },
         /** Berjalan tepat di ekor barisan. */
         keepUp: () => { if (game) mover = { ...mover, pos: barisan.pointAt(path, game.travelled - 2).pos } },
+        lake: () => lake,
         rush: (n: number) => { rush = n },
+        /** Titik-titik ruangan yang sedang dimasuki. */
+        points: () => here.room && { door: here.room.door, desk: here.room.spots.meja?.pos, seat: here.room.seats[LAB_SEATS[0]]?.pos },
+        goal: () => { const s = story.step; return s && ('to' in s ? placeAt(s.to) : 'at' in s ? placeAt(s.at) : null) },
         busy: () => busy > 0,
         walking: (id: CastId) => cast.walking(id),
         where: (id: CastId) => cast.where(id),
