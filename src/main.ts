@@ -5,7 +5,11 @@ import { savedQuality, settingsFor } from './core/quality.ts'
 import { loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
 import type { MapData, P2 } from './map/types.ts'
+import { FollowCamera } from './player/camera.ts'
+import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
+import { Input } from './player/input.ts'
+import { RADIUS, step, type Mover } from './player/movement.ts'
 import { Hud } from './ui/hud.ts'
 import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows } from './world/facade.ts'
@@ -17,6 +21,8 @@ import { createSky, type TimeOfDay } from './world/sky.ts'
 const DANAU_GALAU = 196663971
 /** Pusat kampus [x, z], tempat pohon paling rapat. */
 const CAMPUS_CENTER: P2 = [-100, -170]
+/** Tepi selatan Danau Galau, menghadap air. */
+const START: P2 = [38, -186]
 const params = new URLSearchParams(location.search)
 const hud = new Hud(document.querySelector<HTMLElement>('#ui')!)
 
@@ -29,8 +35,9 @@ async function start() {
   if (!response.ok) throw new Error(`map.json: ${response.status}`)
   const map = (await response.json()) as MapData
 
+  const canvas = document.querySelector<HTMLCanvasElement>('#game')!
   const settings = settingsFor(savedQuality(params.get('grafis')))
-  const view = createView(document.querySelector<HTMLCanvasElement>('#game')!, settings)
+  const view = createView(canvas, settings)
   const { scene, camera } = view
   const sky = createSky(view)
   const [concrete, tiles, grass, asphalt, paving] = await Promise.all([
@@ -39,6 +46,7 @@ async function start() {
   ])
   const wall = concrete.clone()
   wall.color.set(0xffffff)
+  wall.aoMap = null
   wall.vertexColors = true
   wall.normalScale.setScalar(0.6)
   addWindows(wall)
@@ -75,19 +83,36 @@ async function start() {
     ...lakes.map((l) => l.group),
   ]
   const registered = new Set<THREE.Material>()
-  for (const group of world) {
-    scene.add(group)
-    group.traverse((o) => { 
-      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || registered.has(o.material)) return
-      registered.add(o.material)
-      view.register(o.material)
-     })
+  const addToWorld = (object: THREE.Object3D) => {
+    object.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      for (const m of [o.material].flat()) {
+        if (!(m instanceof THREE.MeshStandardMaterial) || registered.has(m)) continue
+        registered.add(m)
+        view.register(m)
+      }
+    })
+    scene.add(object)
   }
+  world.forEach(addToWorld)
 
+  // Mode foto dan bench memakai kamera bebas tanpa pemain.
+  const photo = ['titik', 'lokasi', 'bench'].some((key) => params.has(key))
   const spot = BENCH_SPOTS.find(([name]) => name === params.get('lokasi')) ?? BENCH_SPOTS[1]
   const [x, z] = params.get('titik')?.split(',').map(Number) ?? [spot[1], spot[2]]
   camera.position.set(x, 1.7, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
+
+  const trunks = trees.map(([tx, tz]): P2[] => [[tx - 0.3, tz - 0.3], [tx + 0.3, tz - 0.3], [tx + 0.3, tz + 0.3], [tx - 0.3, tz + 0.3]])
+  const walls = new Collider([...solids, ...trunks])
+  const player = await loadCharacter('pemain')
+  const input = new Input(window)
+  const follow = new FollowCamera(camera, canvas)
+  let mover: Mover = { pos: walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 }
+  if (!photo) {
+    addToWorld(player.object)
+    canvas.addEventListener('click', () => canvas.requestPointerLock())
+  }
 
   let bench = params.has('bench') ? new Bench() : null
   if (bench) view.autoScale = false
@@ -97,11 +122,28 @@ async function start() {
     const dt = Math.max(0, now - last) / 1000
     last = now
     if (bench?.update(camera, dt)) bench = null
+    if (!photo) {
+      mover = step(mover, input.state(), follow.yaw, dt, walls)
+      player.object.position.set(mover.pos[0], 0, mover.pos[1])
+      player.object.rotation.y = mover.heading
+      player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
+      player.update(dt, mover.speed)
+      follow.update(player.object.position, dt, collider)
+    }
     plants.update(camera.position)
     lakes.forEach((lake) => lake.update(dt))
     view.render(dt)
     document.body.dataset.ready = '1'
   })
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      __test: {
+        teleport: (px: number, pz: number) => { mover = { ...mover, pos: [px, pz], speed: 0 } },
+        look: (yaw: number, pitch = 0.12) => { follow.yaw = yaw; follow.pitch = pitch },
+        player: () => mover,
+      },
+    })
+  }
 }
 
 if (!webgl2Available()) {

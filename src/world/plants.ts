@@ -175,7 +175,7 @@ async function buildGrass(density: number, blocked: (p: P2) => boolean) {
   look.transparent = false
   look.alphaTest = 0.4
   look.map = null
-  look.color.set(0x7d9440)
+  look.color.set(0x5c7330)
   // Peta kilap membuat helai tampak kelabu karena memantulkan langit.
   look.normalMap = look.roughnessMap = look.metalnessMap = look.aoMap = null
   look.metalness = 0

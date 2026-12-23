@@ -35,6 +35,8 @@ if (vWall.z > 0.5) {
   vec2 bay = house ? vec2(3.2, 3.5) : vec2(3.5, 3.5);
   vec2 win = house ? vec2(1.3, 1.3) : vec2(2.4, 1.5);
   float columns = floor((vWall.y - 0.6) / bay.x);
+  // Gedung melengkung tersusun dari dinding pendek: tiap ruas mendapat satu jendela sempit.
+  if (columns < 1.0 && vWall.y > 1.4) { columns = 1.0; bay.x = vWall.y; win.x = min(win.x, vWall.y * 0.7); }
   float floors = max(1.0, floor(vWall.z / bay.y + 0.2));
   bay.y = vWall.z / floors;
   vec2 cell = vec2((vWall.x - (vWall.y - columns * bay.x) * 0.5) / bay.x, vUp / bay.y);

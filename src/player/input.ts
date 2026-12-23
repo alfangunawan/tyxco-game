@@ -1,0 +1,37 @@
+export interface InputState { x: number; z: number; run: boolean }
+
+const isTyping = (e: Event) => typeof HTMLElement !== 'undefined' && e.target instanceof HTMLInputElement
+
+export class Input {
+  onInteract?: () => void
+  onMenu?: () => void
+  onChoice?: (index: number) => void
+  private held = new Set<string>()
+
+  constructor(target: EventTarget) {
+    target.addEventListener('keydown', (event) => {
+      if (isTyping(event)) return
+      const e = event as KeyboardEvent
+      if (!e.repeat) {
+        if (e.code === 'KeyE') this.onInteract?.()
+        if (e.code === 'Escape') this.onMenu?.()
+        const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+        if (digit) this.onChoice?.(Number(digit[1]) - 1)
+      }
+      if (e.code.startsWith('Arrow')) e.preventDefault()
+      this.held.add(e.code)
+    })
+    target.addEventListener('keyup', (e) => this.held.delete((e as KeyboardEvent).code))
+    // Tanpa ini, tombol yang dilepas di tab lain dianggap masih ditekan.
+    target.addEventListener('blur', () => this.held.clear())
+  }
+
+  state(): InputState {
+    const on = (...codes: string[]) => (codes.some((c) => this.held.has(c)) ? 1 : 0)
+    return {
+      x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'),
+      z: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp'),
+      run: on('ShiftLeft', 'ShiftRight') === 1,
+    }
+  }
+}
