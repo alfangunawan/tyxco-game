@@ -105,7 +105,7 @@ export function createDormRoom(paint: RoomPaint): Interior {
     group: b.group, walls: b.walls, panes: b.panes, height, items: { kartu: tag }, seats: [], moving: [],
     solids: [...b.walls, ...b.low, rect(0.88, 1.5, -1.55, -0.95)],
     spawn: { pos: [-0.2, -1.6], heading: 0, speed: 0 }, door: [-0.65, 2.45],
-    spots: { ranjang: { pos: [-0.8, 0.2], heading: -Math.PI / 2 }, meja: { pos: [1, 0.1], heading: Math.PI / 2 }, tengah: { pos: [0.2, 1.4], heading: Math.PI } },
+    spots: { ranjang: { pos: [-0.8, 0.2], heading: -Math.PI / 2 }, meja: { pos: [1, 0.1], heading: Math.PI / 2 }, tengah: { pos: [0.1, 0.75], heading: Math.PI } },
     furniture: [{ kind: 'kursi-plastik', x: 1.2, z: -1.25, turn: Math.PI / 2 }],
   }
 }

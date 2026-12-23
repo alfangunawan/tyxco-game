@@ -32,7 +32,7 @@ export function createStaging(g: Session, places: Places) {
     const ids = members(), n = ids.length
     // Tempat duduk pertama disisakan untuk pemain.
     const seats = seatsAt(scene.at)
-    const center = seats ? seats[0].pos : placeAt(scene.at)
+    const center = seats ? seats[0].pos : places.meetingAt(scene.at)
     const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
     const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: here.room?.lounge ? 'lesehan' as const : 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
     const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)

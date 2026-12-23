@@ -26,6 +26,8 @@ export interface MiniGame {
   press?(key: number | 'batal' | 'periksa'): void
   /** Dipanggil selama tidak berjalan, untuk yang masih tertinggal di dunia. */
   linger?(dt: number): void
+  /** Tujuan yang ditunjukkan di peta. */
+  goal?(): P2 | null
   /** Titik orang yang mendorong pemain ke samping. */
   solids?(): P2[]
 }
@@ -42,6 +44,8 @@ export interface GameContext {
   g: Session
   places: Places
   change(work: () => Promise<void> | void): Promise<void>
+  /** Memarkir motor di jalan terdekat dari pemain, sejauh apa pun motornya sekarang. */
+  parkMotor(): void
   converse(script: Script, done: () => void, options?: TalkOptions): void
   /** Mengakhiri mini-game dan melanjutkan cerita. */
   done(result: Result): void

@@ -10,6 +10,7 @@ import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, WALK_SPEED } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride } from './player/riding.ts'
+import { ANGKUT, createAntar } from './play/antar.ts'
 import { createBarisan } from './play/barisan.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
@@ -36,6 +37,8 @@ const WAVE_DISTANCE = 14
 const METERS_PER_ENERGY = 50
 /** Jeda antara dua obrolan di meja yang sama (ms). */
 const PAUSE = 900
+/** Arah hadap di potret supaya gedungnya di belakang; bawaannya selatan. */
+const FACING: Partial<Record<PlaceId, number>> = { sc: -Math.PI / 2 }
 const STILL = { x: 0, z: 0, run: false }
 
 export interface Play {
@@ -88,16 +91,18 @@ export async function createPlay(world: World): Promise<Play> {
   })
 
   /** Motor ikut ke tempat baru, terparkir di jalan terdekat, bila tertinggal jauh. */
-  const bringMotor = () => {
+  const bringMotor = (always = false) => {
     const [x, z] = g.room ? DOORS[g.room] : g.mover.pos
-    if (!unlocked() || distance(g.bike.pos, [x, z]) < 40) return
+    if (!unlocked() || (!always && distance(g.bike.pos, [x, z]) < 40)) return
     const spot = nearestRoadPoint([x + 5, z + 4], map.roads), ahead = nearestRoadPoint([x + 12, z + 9], map.roads)
     const heading = distance(spot, ahead) > 1 ? Math.atan2(ahead[0] - spot[0], ahead[1] - spot[1]) : Math.PI * 0.6
     g.bike = { pos: g.rideWalls.nearestFree(spot, 0.6), heading, speed: 0, lean: 0, steer: 0 }
     motor.update(g.bike, 0)
     motor.object.position.y = ground.height(g.bike.pos)
   }
-  const settleIn = () => { bringMotor(); stage(true) }
+  /** Teman berjalan duluan bila langkah berikutnya pergi bareng. */
+  const setOff = () => { const s = g.story.step; if (s?.kind === 'pergi' && s.ride && !g.room) staging.parade() }
+  const settleIn = () => { bringMotor(); stage(true); setOff() }
   const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); settleIn(); await world.prepare() })
   const enter = (id: RoomId) => travel(() => places.arrive(id))
 
@@ -157,15 +162,15 @@ export async function createPlay(world: World): Promise<Play> {
   // --- Mini-game ---
 
   const context: GameContext = {
-    g, places, converse, change: travel,
+    g, places, converse, change: travel, parkMotor: () => bringMotor(true),
     done({ effect, remember }) {
       g.active = null
       for (const [key, value] of Object.entries(remember)) g.story.remember(key, value)
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum }
+  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -184,7 +189,7 @@ export async function createPlay(world: World): Promise<Play> {
     const stays = s?.kind === 'pindah' || s?.kind === 'potret' || (s?.kind === 'main' && games[s.game].modal) || (s?.kind === 'ngobrol' && s.at === g.seatAt)
     if (g.seat && !stays) put(places.beside(), g.mover.heading)
     stage(false)
-    if (s?.kind === 'pergi' && s.ride && !g.room) staging.parade()
+    setOff()
     if (g.seat && s?.kind === 'ngobrol') {
       await hold(g, () => new Promise((done) => setTimeout(done, PAUSE)))
       startTalk()
@@ -220,7 +225,7 @@ export async function createPlay(world: World): Promise<Play> {
     const line = [...FRIENDS], shop = shopOf(place)
     await hud.dark(() => {
       if (g.riding) getOff()
-      const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : 0
+      const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : FACING[place] ?? 0
       const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
       const at = (side: number, out: number): P2 => [cx + fz * side + fx * (out + ahead), cz - fx * side + fz * (out + ahead)]
@@ -274,7 +279,7 @@ export async function createPlay(world: World): Promise<Play> {
     if (s?.kind === 'ambil' && room === roomOf(s.at) && desk && near(desk.pos, 1.3)) {
       return { text: 'Ambil kartu nama', run() { here.room!.items.kartu.visible = false; next() } }
     }
-    const bed = room === 'kamar' && here.room!.spots.ranjang
+    const bed = here.room?.spots.ranjang
     if (bed && story.status.energi < 100 && near(bed.pos, 0.9)) return { text: 'Istirahat', run: () => void change(g, () => story.apply({ energi: 100 })) }
     const shop = !room && !g.active && (['tanjakan', 'warteg'] as const).find((at) => near(shopOf(at)!.inside, 2))
     if (shop && story.scene?.at !== shop) return { text: `Makan (Rp${MEAL_PRICE}rb)`, run: () => void haveMeal(shop) }
@@ -343,9 +348,9 @@ export async function createPlay(world: World): Promise<Play> {
   /** Tujuan sekarang di peta, beserta rute yang dihitung ulang setelah pemain cukup jauh berpindah. */
   const showGoal = () => {
     const s = g.story.step, { room, route } = g
-    const at = s && ('to' in s ? s.to : 'at' in s ? s.at : null)
-    if (!at || (roomOf(at) && roomOf(at) === room) || !route) { guide = null; return minimap.showGoal(null) }
-    const goal = placeAt(at), from = room ? DOORS[room] : g.mover.pos
+    const at = s && ('to' in s ? s.to : 'at' in s ? s.at : null), target = g.active?.goal?.() ?? (at && (!roomOf(at) || roomOf(at) !== room) ? placeAt(at) : null)
+    if (!target || !route) { guide = null; return minimap.showGoal(null) }
+    const goal = target, from = room ? DOORS[room] : g.mover.pos
     if (guide?.goal !== goal || distance(guide.from, from) > 8) guide = { goal, from, path: route(from, goal) }
     minimap.showGoal(goal, guide.path)
   }
@@ -425,6 +430,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

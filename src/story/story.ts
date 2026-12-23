@@ -5,7 +5,7 @@ import { apply, type Effect, type Status } from './status.ts'
 
 export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'rektorat' | 'btp' | 'sidang'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum'
+export type GameId = 'barisan' | 'praktikum' | 'angkut'
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
 /** Motor pemain dipakai mulai semester 3. */

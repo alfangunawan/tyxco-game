@@ -23,6 +23,8 @@ export interface Motor {
   update(r: Rider, dt: number): void
   /** Lampu depan ada di dunia hanya saat malam, dan terang hanya saat motornya dinaiki. */
   headlight(night: boolean, on: boolean): void
+  /** Kardus terikat di jok belakang, bertumpuk; `sway` 0-1 menggoyangkannya. */
+  cargo(boxes: number, crate?: THREE.Object3D, sway?: number): void
 }
 
 interface Section { at: number; x?: number; c: number; rx: number; r: number; pow?: number }
@@ -213,6 +215,10 @@ export function createMotor(color = 0xa3161b): Motor {
   const beam = new THREE.SpotLight(0xfff0d8, 0, 60, 0.62, 0.9, 1), aim = spot(object, 0, -0.4, 16)
   beam.position.set(0, 1, 0.75)
   beam.target = aim
+  const load = new THREE.Group(), strap = new THREE.MeshStandardMaterial({ color: 0xb3262b, roughness: 0.6 })
+  /** Tinggi satu kardus setelah diperkecil, dan alas tumpukannya. */
+  const CRATE = 0.255, CRATE_SCALE = 0.75, RACK = 0.875
+  let loaded = 0, time = 0
   const lens = look.lamp as THREE.MeshPhysicalMaterial, rear = look.red as THREE.MeshStandardMaterial
   lens.emissive.set(0xfff0d8)
   rear.emissive.set(0xff1408)
@@ -227,7 +233,34 @@ export function createMotor(color = 0xa3161b): Motor {
       lens.emissiveIntensity = lit ? 3 : 0
       rear.emissiveIntensity = lit ? 1.2 : 0
     },
+    cargo(boxes, crate, sway = 0) {
+      if (boxes !== loaded) {
+        loaded = boxes
+        load.clear()
+        for (let k = 0; k < boxes && crate; k++) {
+          const box = crate.clone()
+          box.scale.setScalar(CRATE_SCALE)
+          box.position.set((k % 2) * 0.012, k * CRATE, 0)
+          box.rotation.y = Math.PI / 2 + (k - 1) * 0.03
+          load.add(box)
+        }
+        // Tali rafia melingkari tumpukan dari samping dan dari depan.
+        const h = boxes * CRATE + 0.004, bands: [number, number, number, number, number, number][] = [[0.428, 0.004, 0.014, 0, h, 0], [0.004, h, 0.014, 0.212, h / 2, 0], [0.004, h, 0.014, -0.212, h / 2, 0]]
+        for (const [w, tall, d, x, y, z] of boxes ? bands : []) {
+          for (const s of [-0.07, 0.07]) {
+            const band = new THREE.Mesh(new THREE.BoxGeometry(w, tall, d), strap)
+            band.position.set(x, y, z + s)
+            load.add(band)
+          }
+        }
+        load.position.set(0, RACK, -0.72)
+        if (boxes) object.add(load)
+        else load.removeFromParent()
+      }
+      load.rotation.z = Math.sin(time * 13) * sway * 0.13
+    },
     update(r, rawDt) {
+      time += Math.min(rawDt, MAX_DT)
       const roll = (r.speed * Math.min(rawDt, MAX_DT)) / WHEEL
       object.position.set(r.pos[0], object.position.y, r.pos[1])
       object.rotation.set(0, r.heading, r.lean)

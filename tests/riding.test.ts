@@ -21,6 +21,15 @@ test('belok kanan memutar searah jarum jam dan badan miring ke dalam', () => {
   expect(m.heading).toBeLessThan(0)
   expect(m.lean).toBeGreaterThan(0)
 })
+test('menabrak dinding melaporkan laju yang hilang; mengerem, menepi, dan berhenti tidak', () => {
+  const wall = new Collider([[[-20, 10], [20, 10], [20, 10.3], [-20, 10.3]]])
+  let m = rest, worst = 0
+  for (let k = 0; k < 240; k++) { m = ride(m, gas, 1 / 60, wall); worst = Math.max(worst, m.crash ?? 0) }
+  expect(worst).toBeGreaterThan(4)
+  expect(m.crash ?? 0).toBeLessThan(1)
+  const fast = run(rest, gas, 5)
+  expect(ride(fast, { x: 1, z: 1, run: false }, 1 / 60, open).crash ?? 0).toBeLessThan(0.1)
+})
 test('tidak menembus dinding setebal 0,3 m walau jeda 5 detik', () => {
   const wall = new Collider([[[-20, 10], [20, 10], [20, 10.3], [-20, 10.3]]])
   let m = run(rest, gas, 0.5, wall)

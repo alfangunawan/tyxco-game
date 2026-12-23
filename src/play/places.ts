@@ -32,7 +32,7 @@ export type Places = ReturnType<typeof createPlaces>
 
 export function createPlaces(g: Session) {
   const { world, outside, follow } = g, { shops, map } = world
-  const free = (p: P2) => outside.walls.nearestFree(p, RADIUS)
+  const free = (p: P2) => (g.room ? g.here : outside).walls.nearestFree(p, RADIUS)
 
   const interiors = new Map<RoomId, Promise<Area>>()
   let paint: Promise<RoomPaint> | null = null
@@ -102,6 +102,8 @@ export function createPlaces(g: Session) {
     g.here = place
     g.room = next
   }
+  /** Tempat berkumpul: di dalam ruangan di tengahnya, selain itu titik tujuannya. */
+  const meetingAt = (at: PlaceId): P2 => (roomOf(at) && g.here.room?.spots.tengah?.pos) || placeAt(at)
   const outdoorsAt = (door: P2) => {
     const road = nearestRoadPoint(door, map.roads)
     put(free(door), Math.atan2(road[0] - door[0], road[1] - door[1]))
@@ -123,5 +125,5 @@ export function createPlaces(g: Session) {
     return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE) ?? null
   }
 
-  return { free, lake, roomOf, shopOf, placeAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }
+  return { free, lake, roomOf, shopOf, placeAt, meetingAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }
 }

@@ -1,3 +1,4 @@
+import { hasilAngkut, mulai } from '../src/games/antar.ts'
 import { hasil } from '../src/games/praktikum.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
 import { fresh, type Save } from '../src/story/save.ts'
@@ -12,6 +13,11 @@ type Pick = (count: number) => number
 /** Setiap kemungkinan hasil sebuah mini-game. */
 const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
   barisan(story, pick) { story.remember('telat', pick(2) ? 'ya' : 'tidak'); return {} },
+  angkut(story, pick) {
+    const { nilai, ingat } = hasilAngkut({ ...mulai([[0, 0]], 240, pick(4)), state: pick(2) ? 'habis' : 'selesai' })
+    for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
+    return { nilai }
+  },
   praktikum(story, pick) { const { nilai, kata } = hasil(pick(4)); story.remember('praktikum', kata); return { nilai } },
 }
 

@@ -1,5 +1,6 @@
 import { BAB1, tertinggal } from '../src/story/bab1.ts'
 import { BAB2 } from '../src/story/bab2.ts'
+import { BAB3 } from '../src/story/bab3.ts'
 import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
@@ -37,6 +38,18 @@ test('semua kombinasi pilihan dan hasil mini-game mencapai akhir bab 2', () => {
   }
   expect(Math.max(...all.map((r) => r.status.nilai[1]))).toBeCloseTo(3.95)
 })
+test('setiap kombinasi bab 1-3 mencapai akhir dengan tiga nilai', () => {
+  const all = playAll([BAB1, BAB2, BAB3])
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(3)
+    expect(r.status.uang).toBe(1500)
+  }
+  const last = all.map((r) => r.status.nilai[2])
+  expect(Math.min(...last)).toBeCloseTo(3.2)
+  expect(Math.max(...last)).toBeCloseTo(3.5)
+  expect(new Set(all.map((r) => r.memory.ukm))).toEqual(new Set(['musik', 'desain']))
+})
 test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
   const text = JSON.stringify(BAB2)
   expect(text).toContain("Artinya nggak usah dijelasin ke orang luar.")
@@ -56,6 +69,6 @@ test('naskah makan sah di setiap bab, di kedua warung, juga saat dompet kosong',
     expect(JSON.stringify(script)).not.toContain('Alfan')
   }
   // Setelah bab terakhir, naskah bab terakhir tetap dipakai.
-  expect(menu(99, 'warteg')).toBe(MAKAN[2].warteg)
+  expect(menu(99, 'warteg')).toBe(MAKAN[Math.max(...Object.keys(MAKAN).map(Number))].warteg)
   expect(menu(1, 'tanjakan')).toBe(MAKAN[1].tanjakan)
 })
