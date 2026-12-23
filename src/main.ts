@@ -26,6 +26,8 @@ import { buildPlants, NOT_REFLECTED, scatter, type Plants } from './world/plants
 import { createRain, wetness } from './world/rain.ts'
 import { buildingSigns, createLamps, createSigns, LAMP_HEIGHT, lampSpots } from './world/street.ts'
 import { createBangku } from './world/bangku.ts'
+import { daylight, furnish } from './world/rooms/builder.ts'
+import { createKosRoom } from './world/rooms/kos.ts'
 import { createSukabirus, poleLamps } from './world/sukabirus.ts'
 import { createDishes } from './world/dishes.ts'
 import { createTanjakan, createWartegDanis } from './world/warung.ts'
@@ -171,6 +173,16 @@ async function start() {
   const obstacles = [
     ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), bangku.solid, ...lampsAt.map((p) => post(p, 0.12)),
   ]
+  const indoors = (on: boolean) => { outdoors.visible = !on; sky.indoors(on) }
+  const roomPaint = async () => {
+    const [wall, floor, wood, cloth] = await Promise.all([
+      loadPbr('painted_plaster_wall', 2, 0xffffff), loadPbr('floor_tiles_06', 1.6, 0xc9c4b8), loadPbr('ash_veneer', 1, 0xffffff), loadPbr('cotton_jersey', 0.5, 0xffffff),
+    ])
+    for (const m of [wall, wood, cloth]) m.vertexColors = true
+    // Warna dinding dari cat; teksturnya hanya memberi timbul.
+    wall.map = null
+    return { wall, floor, wood, cloth }
+  }
   const play = startScreen && await createPlay({
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
     free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
@@ -185,16 +197,7 @@ async function start() {
       small.getContext('2d')!.drawImage(canvas, (800 - w * k) / 2, (450 - h * k) / 2, w * k, h * k)
       return small.toDataURL('image/jpeg', 0.85)
     },
-    indoors: (on) => { outdoors.visible = !on; sky.indoors(on) },
-    paint: async () => {
-      const [wall, floor, wood, cloth] = await Promise.all([
-        loadPbr('painted_plaster_wall', 2, 0xffffff), loadPbr('floor_tiles_06', 1.6, 0xc9c4b8), loadPbr('ash_veneer', 1, 0xffffff), loadPbr('cotton_jersey', 0.5, 0xffffff),
-      ])
-      for (const m of [wall, wood, cloth]) m.vertexColors = true
-      // Warna dinding dari cat; teksturnya hanya memberi timbul.
-      wall.map = null
-      return { wall, floor, wood, cloth }
-    },
+    indoors, paint: roomPaint,
   })
 
   // Tidak dibutuhkan di detik pertama, jadi tidak menahan tombol Mulai.
@@ -208,18 +211,28 @@ async function start() {
   }
 
   const models = params.has('bench') ? await benchModels() : null
-  /** Pemain dan motor di setiap titik uji, berenam di warteg, dan barisan delapan orang. */
+  /** Pemain dan motor di setiap titik uji, berenam di warteg dan di kamar kos, dan barisan delapan orang. */
   async function benchModels() {
     const names = ['pemain', 'ario', 'danis', 'zharif', 'alifio', 'fadhlan'], { seats, tableTop } = shops[1]
     const [player, line, ...six] = await Promise.all([loadCharacter('pemain'), crowd(names.slice(2), 8), ...names.map((n) => loadCharacter(n))])
-    six.forEach((c, i) => {
-      c.object.position.set(seats[i].pos[0], ground.height(seats[i].pos), seats[i].pos[1])
-      c.object.rotation.y = seats[i].heading
+    const kos = createKosRoom(await roomPaint())
+    await furnish(kos)
+    daylight(kos, 'malam')
+    addToWorld(kos.group, scene)
+    kos.group.visible = false
+    /** Mendudukkan keenamnya: di warteg, atau lesehan di kamar kos. */
+    const sit = (home: boolean) => six.forEach((c, i) => {
+      const { pos, heading } = (home ? kos.seats : seats)[i]
+      c.object.position.set(pos[0], home ? 0 : ground.height(pos), pos[1])
+      c.object.rotation.y = heading
+      c.lounge(home)
       c.play('sit')
     })
     const dishes = createDishes(seats, tableTop)
-    for (const o of [player.object, motor.object, dishes, ...line.map((c) => c.object), ...six.map((c) => c.object)]) addToWorld(o)
-    return { player, line, six, dishes }
+    for (const o of [player.object, motor.object, dishes, ...line.map((c) => c.object)]) addToWorld(o)
+    for (const c of six) addToWorld(c.object, scene)
+    sit(false)
+    return { player, line, six, dishes, kos, sit }
   }
   let settled = false, changing = false
   let bench = params.has('bench') ? new Bench(params.get('bench')) : null
@@ -235,8 +248,13 @@ async function start() {
     }
     if (settled && !changing && bench?.update(camera, dt)) bench = null
     if (models) {
-      const here = bench?.spot, eating = here === 'warteg-berenam', marching = here === 'barisan'
-      models.dishes.visible = eating
+      const here = bench?.spot, home = here === 'kos-berenam', eating = here === 'warteg-berenam' || home, marching = here === 'barisan'
+      models.dishes.visible = eating && !home
+      if (models.kos.group.visible !== home) {
+        models.kos.group.visible = home
+        models.sit(home)
+        indoors(home)
+      }
       for (const c of models.six) { c.object.visible = eating; if (eating) c.update(dt) }
       models.player.object.visible = motor.object.visible = !eating
       const { x: cx, z: cz } = camera.position, yaw = camera.rotation.y, at = (d: number, s: number): P2 => [cx - Math.sin(yaw) * d + Math.cos(yaw) * s, cz - Math.cos(yaw) * d - Math.sin(yaw) * s]

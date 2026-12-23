@@ -4,7 +4,7 @@ import { createRouter } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
 import { browser, idle, open, ROAM } from './game.ts'
 
-// Pakai: node tools/play.ts <folder> [bab1] [bab2] [motor]. Tanpa pilihan, ketiganya dimainkan bersamaan (±3 menit).
+// Pakai: node tools/play.ts <folder> <alur...>, misalnya bab3 bab4 sambung. Paling banyak tiga sekaligus supaya laptop tidak kewalahan.
 // Semua gerak lewat tombol, tanpa teleport; arah kamera diatur seperti mouse.
 const dir = process.argv[2], chosen = process.argv.slice(3)
 const shot = (page: Page, name: string) => page.screenshot({ path: `${dir}/p-${name}.png` })
@@ -105,11 +105,64 @@ async function bab2() {
   await page.waitForFunction('__test.step() === "ngobrol"', null, { timeout: 20_000 }); await idle(page)
   await press(page, /^E - Duduk/); await talk(page, 'warteg')
   await photo(page, 'potret2')
-  await page.getByRole('heading', { name: 'Bersambung ke semester 3' }).waitFor(); await shot(page, 'bersambung'); await idle(page)
+  await page.getByRole('heading', { name: 'Anak Kos' }).waitFor(); await shot(page, 'semester3'); await idle(page)
   console.log(`bab 2 selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; status`, JSON.stringify(await get(page, 'status()')))
 }
 
 const route = createRouter(JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData)
+
+type Bike = { pos: P2; heading: number; speed: number }
+const bike = (page: Page) => get<Bike>(page, 'bike()')
+
+/** Mengendarai motor ke `goal` lewat jalan memakai tombol, lalu berhenti. `until` mengakhirinya lebih awal. Mengembalikan jaraknya. */
+async function ride(page: Page, name: string, goal: P2, until: () => Promise<boolean> = async () => false): Promise<number> {
+  const down = new Set<string>(), hold = async (k: string, on: boolean) => {
+    if (on === down.has(k)) return
+    await (on ? page.keyboard.down(k) : page.keyboard.up(k))
+    if (on) down.add(k); else down.delete(k)
+  }
+  const path = route((await bike(page)).pos, goal), began = Date.now()
+  path.push(goal)
+  /** Batas waktu memutari rintangan; 0 bila tidak sedang memutar. */
+  let detour = 0
+  let i = 0, stuck = 0, retries = 0, meters = 0, last = (await bike(page)).pos, photos = 0
+  while (Date.now() - began < 240_000) {
+    const b = await bike(page), gone = apart(b.pos, last)
+    meters += gone; last = b.pos
+    stuck = gone < 0.03 ? stuck + 1 : 0
+    if (stuck > 20) {
+      console.log(name, 'motor mentok di', b.pos.map(Math.round), 'menuju', path[i].map(Math.round))
+      if (++retries > 12) throw new Error('motor mentok berkali-kali')
+      // Mundur lurus, lalu lewat sisi lain rintangannya; sisinya bergantian.
+      await hold('KeyW', false); await hold('KeyA', false); await hold('KeyD', false); await hold('KeyS', true)
+      await page.waitForTimeout(2200)
+      await hold('KeyS', false)
+      const back = (await bike(page)).pos, side = retries % 2 ? 1 : -1, long = apart(path[i], back) || 1, u = (path[i][0] - back[0]) / long, v = (path[i][1] - back[1]) / long
+      path.splice(i, 0, [back[0] + u * 3 - v * side * 2, back[1] + v * 3 + u * side * 2])
+      detour = Date.now() + 5000
+      stuck = 0
+      continue
+    }
+    // Tikungan tajam, misalnya ke mulut gang, diambil pelan dan tidak dipotong.
+    const [p, q, n] = [path[i - 1] ?? b.pos, path[i], path[i + 1] ?? path[i]]
+    const sharp = n !== q && Math.cos(Math.atan2(q[0] - p[0], q[1] - p[1]) - Math.atan2(n[0] - q[0], n[1] - q[1])) < 0.75
+    if (i < path.length - 1 && (apart(q, b.pos) < (sharp ? 1.8 : 4) || (detour && Date.now() > detour))) { i++; detour = 0; continue }
+    const dx = path[i][0] - b.pos[0], dz = path[i][1] - b.pos[1], away = Math.hypot(dx, dz)
+    if ((i === path.length - 1 && away < 4) || (await until())) break
+    const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - b.heading), Math.cos(Math.atan2(dx, dz) - b.heading))
+    await hold('KeyA', off > 0.08); await hold('KeyD', off < -0.08)
+    const wanted = i === path.length - 1 && away < 15 ? 3 : Math.abs(off) > 0.35 ? 2.5 : sharp && away < 10 ? 2.5 : away < 8 ? 8 : 11
+    await hold('KeyW', b.speed < wanted); await hold('KeyS', b.speed > wanted + 1.5)
+    if (meters > 250 * (photos + 1)) await shot(page, `${name}-motor${++photos}`)
+    await page.waitForTimeout(40)
+  }
+  for (const k of ['KeyA', 'KeyD', 'KeyW']) await hold(k, false)
+  await hold('KeyS', true); await page.waitForFunction('__test.bike().speed < 0.9'); await hold('KeyS', false)
+  console.log(`${name}: naik motor ${meters.toFixed(0)} m dalam ${((Date.now() - began) / 1000).toFixed(0)} detik, berhenti ${apart((await bike(page)).pos, goal).toFixed(1)} m dari tujuan`)
+  return meters
+}
+/** Titik di jalan tepat di depan landaian warung. */
+const before = ({ door, inside }: { door: P2; inside: P2 }): P2 => [0, 1].map((i) => door[i] + ((door[i] - inside[i]) / apart(door, inside)) * 8) as P2
 
 /** Naik motor dari Danau Galau ke Tanjakan memakai tombol, tanpa teleport, lalu berjalan masuk. */
 async function riding() {
@@ -117,51 +170,8 @@ async function riding() {
   await idle(page)
   await page.evaluate('__test.nearMotor()'); await page.waitForTimeout(300)
   await page.keyboard.press('KeyE')
-  type Bike = { pos: P2; heading: number; speed: number }
-  const bike = () => page.evaluate('__test.bike()') as Promise<Bike>
-  const down = new Set<string>()
-  const hold = async (k: string, on: boolean) => {
-    if (on === down.has(k)) return
-    await (on ? page.keyboard.down(k) : page.keyboard.up(k))
-    if (on) down.add(k); else down.delete(k)
-  }
-  const shop = await page.evaluate('__test.shop(0)') as { door: P2; inside: P2 }
-  const path = route((await bike()).pos, shop.door), began = Date.now()
-  // Berhenti di jalan tepat di depan landaian.
-  const long = Math.hypot(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1])
-  const goal: P2 = [0, 1].map((i) => shop.door[i] + ((shop.door[i] - shop.inside[i]) / long) * 8) as P2
-  path.splice(-1, 1, goal)
-  let i = 0, stuck = 0, retries = 0, meters = 0, last = (await bike()).pos, photos = 0
-  while (Date.now() - began < 240_000) {
-    const b = await bike(), gone = Math.hypot(b.pos[0] - last[0], b.pos[1] - last[1])
-    meters += gone; last = b.pos
-    stuck = gone < 0.03 ? stuck + 1 : 0
-    if (stuck > 20) {
-      console.log('motor mentok di', b.pos, 'menuju', path[i])
-      if (++retries > 5) break
-      // Mundur sambil berbelok, seperti pemain yang menabrak pohon.
-      await hold('KeyW', false); await hold('KeyS', true); await hold('KeyD', false); await hold('KeyA', true)
-      await page.waitForTimeout(2500)
-      await hold('KeyS', false); await hold('KeyA', false)
-      await hold('KeyW', true); await page.waitForTimeout(1200)
-      stuck = 0
-      continue
-    }
-    while (i < path.length - 1 && Math.hypot(path[i][0] - b.pos[0], path[i][1] - b.pos[1]) < 5) i++
-    const dx = path[i][0] - b.pos[0], dz = path[i][1] - b.pos[1], away = Math.hypot(dx, dz)
-    if (i === path.length - 1 && away < 4) break
-    const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - b.heading), Math.cos(Math.atan2(dx, dz) - b.heading))
-    await hold('KeyA', off > 0.08); await hold('KeyD', off < -0.08)
-    const wanted = i === path.length - 1 && away < 15 ? 3 : Math.abs(off) > 0.35 ? 2.5 : away < 14 ? 5 : 11
-    await hold('KeyW', b.speed < wanted); await hold('KeyS', b.speed > wanted + 1.5)
-    if (meters > 250 * (photos + 1)) await shot(page, `motor${++photos}`)
-    await page.waitForTimeout(40)
-  }
-  for (const k of ['KeyA', 'KeyD', 'KeyW']) await hold(k, false)
-  await hold('KeyS', true); await page.waitForFunction('__test.bike().speed < 0.9'); await hold('KeyS', false)
-  const end = await bike()
-  console.log(`motor: ${meters.toFixed(0)} m dalam ${((Date.now() - began) / 1000).toFixed(0)} detik, berhenti ${Math.hypot(end.pos[0] - goal[0], end.pos[1] - goal[1]).toFixed(1)} m dari depan Tanjakan`)
-  await shot(page, 'motor-tiba')
+  const shop = await get<{ door: P2; inside: P2 }>(page, 'shop(0)'), goal = before(shop)
+  await ride(page, 'motor', goal); await shot(page, 'motor-tiba')
   await page.keyboard.press('KeyE'); await page.waitForTimeout(300)
   // Jalan kaki ke bawah landaian, ke pintu, lalu ke dalam.
   await walk(page, [goal, shop.door, shop.inside])
@@ -171,10 +181,148 @@ async function riding() {
   await page.waitForTimeout(500); await shot(page, 'tanjakan')
 }
 
-const flows = { bab1, bab2, motor: riding }
+// --- Bab 3 sampai 8: satu pemain otomatis yang membaca langkah cerita ---
+
+const windows = (page: Page) => page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter((d) => d.checkVisibility()).map((d) => d.getAttribute('aria-label')))
+const hint = async (page: Page, text: RegExp) => page.getByText(text).isVisible()
+
+/** Menjawab semua pertanyaan dengan benar. */
+async function quiz(page: Page, name: string) {
+  type K = { nomor: number; jawab: number | null; daftar: { benar: number }[] }
+  await page.waitForTimeout(800); await shot(page, `${name}-kuis`)
+  for (;;) {
+    const k = await get<K | null>(page, 'kuis()')
+    if (!k) return
+    if (k.nomor >= k.daftar.length || k.jawab !== null) await page.keyboard.press('Enter')
+    else await page.keyboard.press(`Digit${k.daftar[k.nomor].benar + 1}`)
+    await page.waitForTimeout(400)
+  }
+}
+async function arrange(page: Page, name: string) {
+  type S = { soal: number; selesai: boolean; daftar: { urutan: number[][] }[] }
+  await page.waitForTimeout(800); await shot(page, `${name}-susun`)
+  for (;;) {
+    const s = await get<S | null>(page, 'lab()')
+    if (!s) return
+    if (!s.selesai) for (const k of s.daftar[s.soal].urutan[0]) { await page.keyboard.press(`Digit${k + 1}`); await page.waitForTimeout(120) }
+    await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  }
+}
+/** Percakapan atau pesan sampai tertutup; tawaran mengulang mini-game ditolak. */
+async function chat(page: Page, name: string, title: string) {
+  const box = page.getByRole('dialog', { name: title })
+  await page.waitForTimeout(500); await shot(page, name)
+  for (let i = 0; i < 60 && (await box.isVisible()); i++) {
+    const first = box.getByRole('button', { name: /^1/ })
+    await page.keyboard.press(!(await first.count()) ? 'KeyE' : /lagi/i.test(await first.innerText()) ? 'Digit2' : 'Digit1')
+    await page.waitForTimeout(150)
+  }
+}
+async function leave(page: Page) {
+  const { door } = await get<{ door: P2 }>(page, 'points()')
+  await walk(page, [door], undefined, () => hint(page, /^E - Keluar/))
+  await press(page, /^E - Keluar/)
+  await page.waitForFunction('__test.room() === null && !__test.busy()', null, { timeout: 20_000 })
+}
+/** Ke `goal` lewat tombol: keluar ruangan dulu, dan naik motor bila jauh. */
+async function go(page: Page, name: string, goal: P2, done: () => Promise<boolean>) {
+  if (await get(page, 'room()')) await leave(page)
+  const me = (await get<{ pos: P2 }>(page, 'player()')).pos, on = await get<boolean>(page, 'riding()'), shop = await get<{ door: P2; inside: P2 }>(page, 'shop(0)')
+  const uphill = apart(goal, shop.door) < 1, stop = uphill ? before(shop) : goal
+  if (on || apart(me, goal) > 60) {
+    if (!on) {
+      const park = (await bike(page)).pos
+      await walk(page, [...(apart(me, park) > 15 ? route(me, park) : []), park], () => true, () => hint(page, /^E - Naik motor/))
+      await press(page, /^E - Naik motor/); await page.waitForTimeout(300)
+    }
+    if (apart((await bike(page)).pos, stop) > 4) await ride(page, name, stop, done)
+    if (await done()) return
+    await page.waitForTimeout(400)
+    if (await done()) return
+    await press(page, /^E - Turun/); await page.waitForTimeout(300)
+  }
+  const from = (await get<{ pos: P2 }>(page, 'player()')).pos
+  await walk(page, uphill ? [stop, shop.door, shop.inside] : [...(apart(from, goal) > 15 ? route(from, goal) : []), goal], () => true, done)
+}
+const SAVES: Record<number, object> = {
+  3: {}, 4: { ukm: 'musik' }, 5: { ukm: 'musik' }, 6: { ukm: 'musik', lomba: 'menang' }, 7: { lomba: 'menang' }, 8: { lomba: 'menang', topik: 'tetap', argumen: 'semua', berkas: 'tepat' },
+}
+/** Memainkan cerita sampai potret bab `last`; `quick` memakai jalan pintas, bukan tombol arah. */
+async function story(page: Page, last: number, quick = false, mission: string | null = null) {
+  // Dengan `mission`, berhenti begitu misi itu selesai.
+  let state = '', since = Date.now()
+  for (;;) {
+    // Potret menahan permainan sampai ditutup.
+    await page.waitForFunction("!__test.busy() || [...document.querySelectorAll('img')].some((i) => i.alt.startsWith('Potret') && i.checkVisibility())", null, { timeout: 40_000 })
+    // Yang tidak maju-maju dihentikan dengan keterangan, bukan ditunggu sampai batas waktu.
+    const fresh = await page.evaluate('JSON.stringify([__test.mission(), __test.step(), __test.room(), __test.player().pos.map(Math.round), __test.kuis()?.nomor, __test.lab()?.soal])') as string + (await windows(page)).join()
+    if (fresh !== state) { state = fresh; since = Date.now() }
+    if (mission && (await get(page, 'mission()')) !== mission) return
+    if (Date.now() - since > 20_000) throw new Error(`macet: ${state}`)
+    const now = await step(page), open = await windows(page), semester = (await get<{ nilai: number[] }>(page, 'status()')).nilai.length, name = `bab${semester}`
+    if (await page.getByRole('img', { name: /^Potret/ }).isVisible()) {
+      await page.waitForTimeout(700); await shot(page, `${name}-potret`)
+      await page.keyboard.press('KeyE'); await page.waitForTimeout(600)
+      if (semester >= last) return
+      continue
+    }
+    const title = open.find((t) => t === 'Percakapan' || t === 'Pesan')
+    if (title) { await chat(page, `${name}-${now}-${Date.now() % 1000}`, title); continue }
+    if (open.includes('Presentasi') || open.includes('Sidang')) { await quiz(page, name); continue }
+    if (open.includes('Argumen TA')) { await arrange(page, name); continue }
+    const moved = async () => (await step(page)) !== now
+    if (now === 'pesan') {
+      if (await get(page, 'riding()')) { await press(page, /^E - Turun/); await page.waitForTimeout(300) }
+      await press(page, /^E - Buka HP/); await page.waitForTimeout(300)
+    } else if (now === 'ngobrol') {
+      if (await get(page, 'riding()')) { await press(page, /^E - Turun/); await page.waitForTimeout(300) }
+      const ready = /^E - (Ngobrol|Duduk)/
+      if (!(await hint(page, ready))) {
+        const goal = await get<P2>(page, 'goal()')
+        if (quick) await get(page, 'toScene()')
+        else if (await get(page, 'room()')) {
+          const near = await get<P2 | null>(page, "where('ario')")
+          if (near) await walk(page, [near], undefined, () => hint(page, ready))
+        } else await go(page, name, goal, () => hint(page, ready))
+        await page.waitForTimeout(300)
+      }
+      if (await hint(page, ready)) { await page.keyboard.press('KeyE'); await page.waitForTimeout(300) }
+    } else if (now === 'pergi') {
+      if (quick) { if (await get(page, 'room()')) { await get(page, 'toExit()'); await press(page, /^E - Keluar/); await page.waitForTimeout(300); await idle(page) } await get(page, 'toGoal()'); await page.waitForTimeout(300) }
+      else await go(page, name, await get<P2>(page, 'goal()'), moved)
+    } else if (now === 'main') {
+      const target = (await get<{ tujuan: P2 | null } | null>(page, 'antar()'))?.tujuan
+      if (!target) { await page.waitForTimeout(200); continue }
+      if (quick) { await get(page, 'toDrop()'); await page.waitForTimeout(300); continue }
+      const left = JSON.stringify(target)
+      await go(page, name, target, async () => JSON.stringify((await get<{ tujuan: P2 | null } | null>(page, 'antar()'))?.tujuan) !== left)
+    } else await page.waitForTimeout(200)
+  }
+}
+/** Satu bab sampai potretnya; `misi` membatasinya ke satu misi. */
+const chapter = (n: number, misi?: number) => async () => {
+  const page = await open(`bab${n}`, { ...ROAM, nama: 'Budi', bab: n - 1, misi: misi ?? 0, status: { nilai: Array(n - 1).fill(3.4), energi: 90, uang: 1500, relasi: 60 }, pilihan: SAVES[n] }), began = Date.now()
+  await idle(page)
+  await story(page, n, false, misi === 0 ? await get<string>(page, 'mission()') : null)
+  console.log(`bab ${n}${misi === undefined ? '' : ` misi ${misi + 1}`} selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; status`, JSON.stringify(await get(page, 'status()')))
+}
+
+/** Dari simpanan tamat bab 2 sampai akhir bab 8 tanpa memuat ulang, dengan jalan pintas. Potret lama harus utuh. */
+async function sambung() {
+  const page = await open('sambung', { ...ROAM, nama: 'Budi', bab: 2, status: { nilai: [3.4, 3.4], energi: 90, uang: 1500, relasi: 60 } }, { 0: 'data:image/jpeg;base64,AAAA', 1: 'data:image/jpeg;base64,BBBB' }), began = Date.now()
+  await story(page, 8, true)
+  await page.getByRole('heading', { name: 'Bersambung ke hari wisuda' }).waitFor(); await shot(page, 'wisuda')
+  const album = await page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('potret') ?? '{}') as Record<string, string>).map(([k, v]) => [k, v.length] as const))
+  const old = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('potret')!); return a[0]?.endsWith('AAAA') && a[1]?.endsWith('BBBB') })
+  console.log(`sambung selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; potret`, JSON.stringify(album), 'potret lama utuh:', old)
+  if (album.length !== 8 || !old) process.exitCode = 1
+}
+
+const flows = { bab1, bab2, motor: riding, bab3: chapter(3), bab4: chapter(4), bab5: chapter(5), bab6: chapter(6, 0), bab6b: chapter(6, 1), bab7: chapter(7), bab8: chapter(8), sambung }
+if (!chosen.length || chosen.length > 3 || chosen.some((c) => !(c in flows))) { console.log('Pilih satu sampai tiga alur:', Object.keys(flows).join(' ')); process.exit(1) }
 // Bot yang tersangkut tidak boleh berjalan selamanya.
 setTimeout(() => { console.log('GAGAL: melewati 5 menit'); process.exit(1) }, 300_000).unref()
-await Promise.all(Object.entries(flows).filter(([name]) => !chosen.length || chosen.includes(name)).map(([name, run]) =>
+await Promise.all(Object.entries(flows).filter(([name]) => chosen.includes(name)).map(([name, run]) =>
   run().catch(async (e) => {
     console.log(name, 'GAGAL:', (e as Error).message.split('\n').slice(0, 4).join(' '))
     for (const [i, page] of browser.contexts().flatMap((c) => c.pages()).entries()) {

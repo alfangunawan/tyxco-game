@@ -50,3 +50,19 @@ Satu titik bisa diukur sendiri: `node tools/bench.ts sedang barisan`.
 Unduhan awal 51,6 MB di server dev (batas 60 MB), menjadi 62,2 MB setelah muatan susulan.
 
 `node tools/play.ts` memainkan bab 1 dalam 150 detik dan bab 2 dalam 44 detik, dengan percakapan dilewati cepat.
+
+## Tahap 4
+
+Sebelas titik: delapan titik lama ditambah `sukabirus-malam` (lampu jalan menyala), `nanas-hujan`, dan `kos-berenam` (enam orang lesehan di kamar kos, malam). Grafis sedang, laptop memakai baterai 35%, didinginkan ±2 menit, tidak ada pekerjaan lain.
+
+| Titik | Rata-rata | 1% terendah |
+|---|---|---|
+| Semua | 60,0 | 54,4 |
+| kos-berenam (terberat) | 59,8 | 43,6 |
+| warteg-berenam | 59,8 | 44,2 |
+| sukabirus-malam | 60,0 | 57,3 |
+| nanas-hujan | 60,0 | 58,6 |
+
+Saat baterai di bawah 20% tanpa pengisi daya, 1% terendahnya sempat 15 sampai 20 di titik malam dan hujan, dan Chrome sendiri mengunci 30 fps.
+
+`node tools/play.ts` memainkan bab lewat tombol, tiga bab bersamaan, dengan percakapan dilewati cepat: bab 3 212 detik, bab 4 141, bab 5 21, bab 6 270 + 193, bab 7 208, bab 8 27.
