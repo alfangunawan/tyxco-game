@@ -81,7 +81,7 @@ export function createStaging(g: Session, places: Places) {
     for (const [i, id] of ids.entries()) {
       const now = cast.where(id), { pos } = staged.spots.get(id)!
       if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
-      else if (distance(now, pos) > 1) cast.walk(id, [...lane(g.route?.(now, placeAt(scene.at)) ?? [], i, ids.length), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
+      else if (distance(now, pos) > 1) cast.walk(id, [...lane(g.route(now, placeAt(scene.at)), i, ids.length), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
     }
   }
   /** Teman yang sudah jauh dari pemain, atau sudah sampai, langsung menempati tempatnya. */
@@ -97,7 +97,7 @@ export function createStaging(g: Session, places: Places) {
   const parade = () => {
     if (!staged) return
     const { scene } = staged, ids = members(), { pos: from } = g.mover, goal = shopOf(scene.at)?.inside ?? placeAt(scene.at)
-    const way = g.route?.(from, placeAt(scene.at)) ?? []
+    const way = g.route(from, placeAt(scene.at))
     convoy(way.length > 1 ? way : [from, goal], ids.length).forEach(({ pos, heading, path }, i) => {
       const start = free(pos)
       cast.place(ids[i], start, heading, 'berdiri', ground.height(start))

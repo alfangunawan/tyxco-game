@@ -52,9 +52,7 @@ test('bab 6: tiga berkas dengan urutan terbalik, grup yang sepi, reuni malam di 
   await expect.poll(() => step(page)).toBe('pesan')
   expect(await grade(page)).toBeCloseTo(3.5)
 
-  // Turun dulu, lalu buka HP; semuanya dengan keyboard.
-  await expect(page.getByText('E - Turun')).toBeVisible()
-  await page.keyboard.press('KeyE')
+  // HP bisa dibuka tanpa turun dari motor yang berhenti.
   await expect(page.getByText('E - Buka HP')).toBeVisible()
   await page.keyboard.press('KeyE')
   await expect(chat(page)).toContainText('Grup Tyxco')

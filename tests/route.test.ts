@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRouter, routeLength } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
-import { BANGKU, DOORS, SPOTS } from '../src/map/places.ts'
+import { BANGKU, DOORS, SPOTS, TIANG_REKTORAT } from '../src/map/places.ts'
 import { RUN_SPEED } from '../src/player/movement.ts'
 import { Collider } from '../src/player/collision.ts'
 
@@ -56,4 +56,16 @@ test('bangku danau berdiri di darat, bebas dari jalan setapak, dan menghadap air
   expect(lake.blocked(ahead(6), 0.1)).toBe(true)
   expect(lake.blocked(ahead(30), 0.1)).toBe(true)
   for (const r of map.roads) for (const p of r.line) expect(Math.hypot(p[0] - x, p[1] - z)).toBeGreaterThan(1.7)
+})
+test('rute ke dan dari Rektorat tidak menyerempet tiang kanopinya', () => {
+  const { rektorat, ...rest } = { ...DOORS, ...SPOTS }
+  for (const [name, p] of Object.entries(rest)) for (const line of [[p, ...route(p, rektorat), rektorat], [rektorat, ...route(rektorat, p), p]]) {
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1) || 1
+      for (let k = 0; k <= n; k++) for (const [x, z] of TIANG_REKTORAT) {
+        const dx = Math.max(0, Math.abs(a[0] + ((b[0] - a[0]) * k) / n - x) - 0.4), dz = Math.max(0, Math.abs(a[1] + ((b[1] - a[1]) * k) / n - z) - 0.4)
+        expect(Math.hypot(dx, dz), `${name}: tiang ${x},${z}`).toBeGreaterThanOrEqual(0.5)
+      }
+    }
+  }
 })

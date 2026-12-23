@@ -22,7 +22,7 @@ import { createPanggung } from './play/panggung.ts'
 import { createToss, kenangan, kredit } from './play/ending.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
-import { change, distance, hold, idle, mode, paused, type Area, type Session, type World } from './play/session.ts'
+import { change, distance, hold, idle, insist, mode, paused, type Area, type Session, type World } from './play/session.ts'
 import { createStaging } from './play/staging.ts'
 import { createSusun, PRAKTIKUM, SKRIPSI } from './play/susun.ts'
 import { exposeForTests } from './play/testing.ts'
@@ -80,7 +80,7 @@ export async function createPlay(world: World): Promise<Play> {
     here: outside, room: null, mover: { pos: outside.walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 },
     seat: null, seatAt: null, focus: null, shot: null,
     bike: { pos: parked, heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }, riding: false,
-    talk: null, meal: null, active: null, route: null, rush: 1,
+    talk: null, meal: null, active: null, route: createRouter(map), retry: null, rush: 1,
   }
   const { input, follow, minimap, cast } = g
   const places = createPlaces(g), staging = createStaging(g, places)
@@ -107,8 +107,8 @@ export async function createPlay(world: World): Promise<Play> {
   /** Memberi tahu sekali saja bila browser menolak menyimpan. */
   const kept = (ok: boolean) => { if (!ok && !told) { told = true; hud.notify('Progres tidak bisa disimpan di browser ini.') } }
   const save = () => kept(store(g.story.toSave(), browserStorage()) && storageLasts())
-  // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
-  const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
+  // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; `askClick` lalu meminta klik.
+  const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => {}) }
 
   g.menu = new PauseMenu(ui, quality, volume, () => {
     const { here, riding } = g, from = riding ? g.bike.pos : g.mover.pos
@@ -136,7 +136,7 @@ export async function createPlay(world: World): Promise<Play> {
     for (const wear of [player.tassel, ...FRIENDS.map((id) => (s: typeof side) => cast.tassel(id, s))]) wear(side)
   }
   const settleIn = () => { dress(); bringMotor(); stage(true); setOff() }
-  const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); await cast.load([...FRIENDS, ...g.story.people]); settleIn(); await world.prepare() })
+  const travel = (work: () => Promise<void> | void) => { let moved = false; return change(g, async () => { if (g.riding) getOff(); if (!moved) await work(); moved = true; await cast.load([...FRIENDS, ...g.story.people]); settleIn(); await world.prepare() }) }
   const enter = (id: RoomId) => travel(() => places.arrive(id))
 
   // --- Percakapan ---
@@ -259,9 +259,8 @@ export async function createPlay(world: World): Promise<Play> {
     await hold(g, () => hud.chapterCard(
       chapter?.title ?? 'Kampusnya masih di sini',
       chapter ? labelOf(chapter) : 'Mampir kapan saja. Motormu siap dipakai.',
-      (async () => {
+      insist(g, async () => {
         await cast.load([...FRIENDS, ...g.story.people])
-        g.route ??= createRouter(map)
         // Aula penuh orang butuh beberapa detik, jadi disiapkan di balik kartu bab.
         if (chapter?.missions.some((m) => m.steps.some((s) => 'at' in s && s.at === 'aula'))) await places.loadRoom('aula')
         stopGames()
@@ -270,7 +269,7 @@ export async function createPlay(world: World): Promise<Play> {
         else if (g.room) await places.arrive('danau')
         settleIn()
         await world.prepare()
-      })()))
+      })))
     lock()
     await begin()
   }
@@ -284,7 +283,7 @@ export async function createPlay(world: World): Promise<Play> {
   /** Berjajar menghadap kamera, lalu dipotret. Di warung, di depan papan namanya. */
   const portrait = ({ at: place, time = world.time(), sorak, lempar }: Extract<Step, { kind: 'potret' }>) => hold(g, async () => {
     const line = [...FRIENDS], shop = shopOf(place)
-    await hud.dark(async () => {
+    await insist(g, () => hud.dark(async () => {
       if (g.riding) getOff()
       if (time !== world.time()) await setTime(time, 0)
       if (g.room !== roomOf(place)) await places.arrive(place)
@@ -299,7 +298,7 @@ export async function createPlay(world: World): Promise<Play> {
       cast.mood = new Map(lempar ? FRIENDS.map((id) => [id, 'laugh']) : sorak ? FRIENDS.map((id, i) => [id, i % 2 ? 'laugh' : 'cheer']) : [['danis', 'laugh'], ['ario', 'laugh']])
       const eye = at(from, back), look = at(aim, 0)
       g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
-    })
+    }))
     await new Promise((done) => setTimeout(done, 900))
     const caps = lempar ? [player.cap, ...FRIENDS.map((id) => cast.cap(id))].filter((c) => c !== null) : []
     if (caps.length) {
@@ -350,7 +349,8 @@ export async function createPlay(world: World): Promise<Play> {
   const action = (): { text: string; run(): void } | null => {
     if (!idle(g)) return null
     const { room, here, story, mover } = g, near = (p: P2, d: number) => distance(mover.pos, p) < d
-    if (g.riding) return Math.abs(g.bike.speed) < DISMOUNT_SPEED ? { text: 'Turun', run: getOff } : null
+    if (g.riding && Math.abs(g.bike.speed) >= DISMOUNT_SPEED) return null
+    if (g.riding && story.step?.kind !== 'pesan') return { text: 'Turun', run: getOff }
     const own = g.active?.action?.()
     if (own) return own
     if (staging.canTalk()) return { text: places.seatsAt(story.scene!.at) ? 'Duduk bareng' : 'Ngobrol', run: startTalk }
@@ -369,13 +369,12 @@ export async function createPlay(world: World): Promise<Play> {
     if (s?.kind === 'pergi' && s.ride && !room) return { text: s.ride, run: () => void travel(() => places.arrive(s.to)) }
     return null
   }
-  const showMenu = () => { menuShownAt = performance.now(); g.bike = { ...g.bike, speed: 0 }; g.menu.show(!g.talk && !g.active?.modal); hud.askClick(false); document.exitPointerLock() }
+  const showMenu = () => { menuShownAt = performance.now(); g.bike = { ...g.bike, speed: 0 }; g.menu.show(!g.talk && !g.active?.modal); document.exitPointerLock() }
   const toggleMap = () => {
     if (!idle(g) && mode(g) !== 'peta') return
     minimap.toggleBig()
     if (!minimap.big) return lock()
     g.bike = { ...g.bike, speed: 0 }
-    hud.askClick(false)
     document.exitPointerLock()
   }
   canvas.addEventListener('click', () => { if (idle(g)) lock() })
@@ -383,8 +382,7 @@ export async function createPlay(world: World): Promise<Play> {
   document.addEventListener('pointerlockchange', () => {
     // Kunci yang diminta tepat sebelum percakapan atau layar mini-game dibuka baru datang sekarang.
     if (document.pointerLockElement && (g.talk || g.active?.modal)) return document.exitPointerLock()
-    if (document.pointerLockElement) hud.askClick(false)
-    else if (idle(g)) showMenu()
+    if (!document.pointerLockElement && idle(g)) showMenu()
   })
   g.menu.onVolume = (jalur, level) => { volume[jalur] = level; saveVolume(volume); mixer.volume(volume); void sampler.play(jalur, level, voice.sample()) }
   g.menu.onClose = () => { sampler.stop(); if (!g.talk && !g.active?.modal) lock() }
@@ -412,6 +410,7 @@ export async function createPlay(world: World): Promise<Play> {
     if (g.playing && !paused(g) && !g.talk && g.active?.running) showMenu()
   })
   input.onInteract = () => {
+    if (g.retry) return g.retry()
     if (closePhoto) return closePhoto()
     if (g.talk) return advance()
     action()?.run()
@@ -428,7 +427,7 @@ export async function createPlay(world: World): Promise<Play> {
     score()
     lock()
     if (g.story.chapter) void openChapter()
-    else void hold(g, async () => { await cast.load(FRIENDS); g.route ??= createRouter(map) })
+    else void hold(g, async () => { await cast.load(FRIENDS) })
   })
 
   // --- Setiap frame ---
@@ -447,7 +446,7 @@ export async function createPlay(world: World): Promise<Play> {
   const showGoal = () => {
     const s = g.story.step, { room, route } = g
     const at = s && ('to' in s ? s.to : 'at' in s ? s.at : null), target = g.active?.goal?.() ?? (at && (!roomOf(at) || roomOf(at) !== room) ? placeAt(at) : null)
-    if (!target || !route) { guide = null; return minimap.showGoal(null) }
+    if (!target) { guide = null; return minimap.showGoal(null) }
     const goal = target, from = room ? DOORS[room] : g.mover.pos
     if (guide?.goal !== goal || distance(guide.from, from) > 8) guide = { goal, from, path: route(from, goal) }
     minimap.showGoal(goal, guide.path)
@@ -491,7 +490,7 @@ export async function createPlay(world: World): Promise<Play> {
     player.update(dt, speed)
   }
   const eye = new THREE.Vector3()
-  let last = g.story.status
+  let last = g.story.status, bare = 0
   const update = (elapsed: number) => {
     // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu atau energi.
     const dt = Math.min(elapsed, 0.1), { story } = g, s = story.step
@@ -514,6 +513,9 @@ export async function createPlay(world: World): Promise<Play> {
     cast.update(dt, shot && !g.active ? [shot.eye.x, shot.eye.z] : g.mover.pos, host && distance(host, g.mover.pos) < WAVE_DISTANCE ? (s as { who: CastId }).who : null)
     if (idle(g) && s?.kind === 'pergi' && places.arrived(s.to)) next()
 
+    // Permintaan kunci baru dijawab browser sesaat kemudian, jadi petunjuknya menunggu sebentar.
+    bare = idle(g) && !document.pointerLockElement ? bare + elapsed : 0
+    hud.askClick(bare > 0.3)
     const can = action()
     hud.showHint(can && `E - ${can.text}`)
     hud.showSpeed(g.riding ? g.bike.speed : null)

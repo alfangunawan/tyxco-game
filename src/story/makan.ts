@@ -120,11 +120,11 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
   },
   7: {
     warteg: {
-      with: ['danis', 'fadhlan'], script: {
+      with: ['danis'], script: {
         mulai: { who: 'Danis', text: 'Makan dulu. Bab satu nggak ke mana-mana, telurnya iya.', next: 'traktir' },
         traktir: { who: 'Danis', text: 'Uangmu habis, {nama}? Aku yang bayar. Revisi itu bikin lapar.', when: kosong, next: 'nomor' },
         nomor: { who: 'Danis', text: 'Nanti di ucapan terima kasih, aku nomor berapa?', next: 'telur' },
-        telur: { who: 'Fadhlan', text: 'Sesudah telur.', laugh: true },
+        telur: { who: 'Danis', text: 'Nomor berapa pun boleh, asal jangan sesudah telur.', laugh: true },
       },
     },
     tanjakan: {

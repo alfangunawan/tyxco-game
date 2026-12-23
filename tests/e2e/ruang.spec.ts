@@ -91,3 +91,21 @@ test('jelajah bebas: aula kosong dan tidak ada yang bertoga', async ({ page }) =
   expect(await evaluate(page, '__test.audience()')).toBe(false)
   expect(await evaluate(page, '__test.gowned()')).toEqual([])
 })
+
+test('ruangan yang gagal dibuat bisa dicoba lagi dengan E', async ({ page }) => {
+  await roam(page)
+  await evaluate(page, `__test.atDoor('kamar')`)
+  await expect(page.getByText('E - Masuk kamar')).toBeVisible()
+  // Kehabisan memori gambar: browser menolak membuat kanvas untuk poster dan papan di dalamnya.
+  await evaluate(page, `(() => { const asli = document.createElement; window.pulih = () => { document.createElement = asli }; document.createElement = function (tag, ...rest) { if (tag === 'canvas') throw new Error('memori habis'); return asli.call(document, tag, ...rest) } })()`)
+  await page.keyboard.press('KeyE')
+  const note = page.getByText('Tempatnya gagal dimuat. Coba lagi.')
+  await expect(note).toBeVisible()
+  await expect(page.locator('.gelap')).toHaveCount(0)
+  expect(await evaluate(page, '__test.room()')).toBe(null)
+  await evaluate(page, 'pulih()')
+  await page.keyboard.press('KeyE')
+  await expect.poll(() => evaluate(page, '__test.room()'), { timeout: 20_000 }).toBe('kamar')
+  await settled(page)
+  await expect(note).toBeHidden()
+})

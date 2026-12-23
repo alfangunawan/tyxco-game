@@ -117,8 +117,12 @@ test('bab 7: topik dan argumen diingat, danau malam bisa dibuka langsung, dan se
   expect(Math.max(...last)).toBeCloseTo(3.7)
   const malam = new Story([BAB7], { ...fresh('Budi'), misi: 1 })
   expect([malam.mission!.name, malam.place, malam.mission!.time]).toEqual(['Danau malam', 'bangku', 'malam'])
-  // Berdua saja dengan Fadhlan.
+  // Berdua saja dengan Fadhlan, jadi Fadhlan tidak sekaligus makan di warung.
   expect(malam.people).toEqual(['fadhlan'])
+  for (const shop of ['warteg', 'tanjakan'] as const) {
+    const { with: teman, script } = menu(7, shop)
+    expect([...teman, ...Object.values(script).map((l) => l.who.toLowerCase())]).not.toContain('fadhlan')
+  }
 })
 test('setiap kombinasi pilihan selama delapan semester mencapai akhir', () => {
   const all = playAll(CHAPTERS)

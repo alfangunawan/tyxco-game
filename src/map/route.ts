@@ -1,4 +1,5 @@
 import { Collider } from '../player/collision.ts'
+import { TIANG_REKTORAT } from './places.ts'
 import type { MapData, P2 } from './types.ts'
 
 /** Ujung jalan yang putus di OSM disambung bila sedekat ini dan tidak terhalang (m). */
@@ -7,12 +8,20 @@ const JOIN = 25
 const PATH_COST = 2, JOIN_COST = 3
 /** Sedikit lebih lebar dari badan pemain (0,35). */
 const CLEARANCE = 0.45
+/** Jarak garis rute dari titik tengah tiang: setengah diagonal tiang ditambah ruang untuk badan. */
+const POST_GAP = 0.4 * Math.SQRT2 + 0.5
 /** Banyaknya titik jalan yang dicoba untuk awal dan akhir rute. */
 const TRIES = 40
 
 interface Node { p: P2; near: Map<Node, number>; cut: boolean; cost: number; next: Node | null }
 
 const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
+/** Jarak titik `p` ke ruas a-b. */
+const offset = (p: P2, a: P2, b: P2) => {
+  const [dx, dz] = [b[0] - a[0], b[1] - a[1]], long = dx * dx + dz * dz
+  const t = long ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / long)) : 0
+  return gap(p, [a[0] + dx * t, a[1] + dz * t])
+}
 export const routeLength = (path: P2[]) => path.reduce((sum, p, i) => (i ? sum + gap(path[i - 1], p) : 0), 0)
 
 /** Pencari rute lewat jalan. Rute dimulai dan berakhir di titik jalan yang dekat dengan asal dan tujuan. */
@@ -21,6 +30,7 @@ export function createRouter(map: MapData): (from: P2, to: P2) => P2[] {
   const water = new Collider([], [], { rings: map.water.map((w) => w.ring), bridges: map.roads })
   // Sebagian gang di OSM menembus denah gedung; pemain pun akan memilih jalan lain.
   const clear = (a: P2, b: P2) => {
+    if (TIANG_REKTORAT.some((post) => offset(post, a, b) < POST_GAP)) return false
     const n = Math.ceil(gap(a, b)) || 1
     for (let k = 0; k <= n; k++) {
       const p: P2 = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]

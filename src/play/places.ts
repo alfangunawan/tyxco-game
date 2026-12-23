@@ -44,15 +44,21 @@ export function createPlaces(g: Session) {
   let paint: Promise<RoomPaint> | null = null
   /** Ruangan dimuat sekali, saat pertama kali dibutuhkan. */
   const loadRoom = (id: RoomId) => {
-    if (!interiors.has(id)) interiors.set(id, (async () => {
-      const it = ROOMS[id](await (paint ??= world.paint()))
-      await furnish(it)
-      if (id === 'aula') await fillHall(it)
-      it.group.visible = false
-      world.add(it.group)
-      return { walls: new Collider(it.solids), view: new Collider(it.walls), floor: { height: it.rise ?? (() => 0), ceiling: () => it.height }, room: it }
-    })())
+    if (!interiors.has(id)) {
+      const room = build(id)
+      interiors.set(id, room)
+      // Yang gagal tidak disimpan, supaya bisa dicoba lagi.
+      room.catch(() => { interiors.delete(id); paint = null })
+    }
     return interiors.get(id)!
+  }
+  const build = async (id: RoomId): Promise<Area> => {
+    const it = ROOMS[id](await (paint ??= world.paint()))
+    await furnish(it)
+    if (id === 'aula') await fillHall(it)
+    it.group.visible = false
+    world.add(it.group)
+    return { walls: new Collider(it.solids), view: new Collider(it.walls), floor: { height: it.rise ?? (() => 0), ceiling: () => it.height }, room: it }
   }
   const roomOf = (at: PlaceId): RoomId | null => (at in ROOMS ? at as RoomId : null)
   const shopOf = (at: PlaceId): Warung | null => (at === 'tanjakan' ? shops[0] : at === 'warteg' ? shops[1] : null)

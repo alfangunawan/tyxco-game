@@ -31,7 +31,7 @@ export function createBarisan({ g, places, change, converse, done }: GameContext
       for (const c of line) world.add(c.object)
     }
     // Barisan berhenti beberapa meter sebelum tepi danau.
-    path = tail(g.route!(DOORS.kamar, places.lake), barisan.LENGTH + 9)
+    path = tail(g.route(DOORS.kamar, places.lake), barisan.LENGTH + 9)
     game = barisan.begin()
     for (const c of line) c.object.visible = true
     move(game, 1)

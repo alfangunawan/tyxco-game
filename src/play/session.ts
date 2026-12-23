@@ -99,7 +99,9 @@ export interface Session {
   /** Mini-game yang sedang dimainkan, juga saat hasilnya sedang dibicarakan. */
   active: MiniGame | null
   /** Rute di jalan; dihitung setelah kartu bab pertama. */
-  route: ((from: P2, to: P2) => P2[]) | null
+  route: (from: P2, to: P2) => P2[]
+  /** Mengulang pemindahan yang gagal dimuat; null bila tidak ada. */
+  retry: (() => void) | null
   /** Mempercepat waktu mini-game di tes. */
   rush: number
 }
@@ -127,5 +129,16 @@ export async function hold(g: Session, work: () => Promise<void> | void) {
   g.bike = { ...g.bike, speed: 0 }
   try { await work() } finally { g.busy-- }
 }
+/** Mengerjakan `work` sampai berhasil; setiap kali gagal, pemain diminta mencobanya lagi. */
+export async function insist(g: Session, work: () => Promise<void>) {
+  for (;;) {
+    try { return await work() } catch (error) {
+      console.warn('Tempat gagal dimuat.', error)
+      await new Promise<void>((again) => { g.retry = again; g.world.hud.offerRetry(again) })
+      g.retry = null
+      g.world.hud.offerRetry(null)
+    }
+  }
+}
 /** Menjalankan perubahan tempat di balik layar gelap. */
-export const change = (g: Session, work: () => Promise<void> | void) => hold(g, () => g.world.hud.dark(work))
+export const change = (g: Session, work: () => Promise<void> | void) => hold(g, () => insist(g, () => g.world.hud.dark(work)))

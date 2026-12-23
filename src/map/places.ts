@@ -21,3 +21,5 @@ export const WORLD = { minX: -960, maxX: 960, minZ: -1070, maxZ: 1070 }
 export const keepInWorld = ([x, z]: P2): P2 => [
   Math.min(WORLD.maxX, Math.max(WORLD.minX, x)), Math.min(WORLD.maxZ, Math.max(WORLD.minZ, z)),
 ]
+/** Titik tengah tiang kanopi Rektorat; tebalnya 0,8 m. */
+export const TIANG_REKTORAT: P2[] = [[-39.2, -119.1], [-39.2, -106.1], [-42.4, -116.2], [-42.4, -109]]

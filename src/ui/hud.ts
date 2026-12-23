@@ -34,6 +34,7 @@ export class Hud {
   private energy = meter('Energi')
   private bond = meter('Relasi')
   private photo: HTMLElement | null = null
+  private retry: HTMLElement | null = null
   private notice = el('petunjuk klik', 'Klik layar untuk lanjut')
 
   constructor(root: HTMLElement) {
@@ -145,6 +146,19 @@ export class Hud {
     note.setAttribute('role', 'status')
     this.root.append(note)
     setTimeout(() => note.remove(), 9000)
+  }
+
+  /** Kabar bahwa tempatnya gagal dimuat, dengan tombol untuk mengulang; null menutupnya. */
+  offerRetry(again: (() => void) | null) {
+    this.retry?.remove()
+    this.retry = null
+    if (!again) return
+    const box = el('ulang'), go = el('tombol', 'E - Coba lagi', 'button')
+    box.setAttribute('role', 'alert')
+    go.addEventListener('click', again)
+    box.append(el('pesan-gagal', 'Tempatnya gagal dimuat. Coba lagi.', 'p'), go)
+    this.root.append(box)
+    this.retry = box
   }
 
   fail(message: string) {

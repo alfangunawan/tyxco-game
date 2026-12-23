@@ -14,7 +14,7 @@ const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
 /** Karakter tanpa model, seperti kapsul pengganti saat berkasnya gagal dimuat. */
 function stub() {
   const seen = { action: 'idle' as Action, gesture: null as string | null, low: false }
-  const c: Character = { object: new THREE.Group(), play(a) { seen.action = a }, gesture(a) { seen.gesture = a }, update() {}, ride() {}, lounge(on) { seen.low = on }, async loadRest() {}, toga() {}, tassel() {}, cap: null }
+  const c: Character = { object: new THREE.Group(), play(a) { seen.action = a }, gesture(a) { seen.gesture = a }, update() {}, ride() {}, raise() {}, lounge(on) { seen.low = on }, async loadRest() {}, toga() {}, tassel() {}, cap: null }
   return { c, seen }
 }
 async function cast() {
