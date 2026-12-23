@@ -10,6 +10,17 @@ test('halaman terbuka tanpa error dan atribusi terlihat', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('unduhan awal di bawah 60 MB', async ({ page }) => {
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(2000))
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Mulai' })).toBeEnabled({ timeout: 60_000 })
+  const megabytes = await page.evaluate(() =>
+    (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).reduce((sum, r) => sum + r.transferSize, 0) / 1e6)
+  console.log(`unduhan awal ${megabytes.toFixed(1)} MB`)
+  expect(megabytes).toBeGreaterThan(10)
+  expect(megabytes).toBeLessThan(60)
+})
+
 test('tanpa WebGL2 muncul pesan yang jelas', async ({ page }) => {
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null })
   await page.goto('/')

@@ -5,15 +5,17 @@ export interface QualitySettings {
   ao: boolean
   /** Kepadatan rumput, 0 sampai 1. */
   grass: number
+  /** Di dalam jarak ini (m) pohon memakai model penuh, di luarnya model ringan. */
+  trees: number
   /** Resolusi pantulan danau dalam piksel. */
   reflection: number
   maxPixelRatio: number
 }
 
 const SETTINGS: Record<Quality, QualitySettings> = {
-  rendah: { cascades: 1, shadowSize: 1024, ao: false, grass: 0, reflection: 256, maxPixelRatio: 1 },
-  sedang: { cascades: 2, shadowSize: 2048, ao: true, grass: 0.5, reflection: 512, maxPixelRatio: 1.25 },
-  tinggi: { cascades: 3, shadowSize: 2048, ao: true, grass: 1, reflection: 1024, maxPixelRatio: 1.5 },
+  rendah: { cascades: 1, shadowSize: 1024, ao: false, grass: 0, trees: 35, reflection: 256, maxPixelRatio: 1 },
+  sedang: { cascades: 2, shadowSize: 2048, ao: true, grass: 0.5, trees: 50, reflection: 512, maxPixelRatio: 1.25 },
+  tinggi: { cascades: 3, shadowSize: 2048, ao: true, grass: 1, trees: 65, reflection: 1024, maxPixelRatio: 1.5 },
 }
 const STORAGE_KEY = 'grafis'
 

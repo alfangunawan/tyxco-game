@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
+import type { MapData, P2 } from '../src/map/types.ts'
 
-// Pakai: node tools/play.ts <folder>. Memainkan dua alur sekaligus dan memotretnya.
+// Pakai: node tools/play.ts <folder>. Memainkan tiga alur sekaligus dan memotretnya.
 const dir = process.argv[2]
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu'] })
 
@@ -40,5 +42,94 @@ async function walking() {
   console.log('menabrak Tokong Nanas (sisi timur x=-119):', await go('__test.teleport(-113, -205); __test.look(1.5708)', 2500))
   await shot(page, 'tabrak')
 }
-await Promise.all([meeting(), walking()])
+/** Rute terpendek lewat jalan. Titik jalan OSM yang sama menyambungkan dua jalan. */
+function route(from: P2, to: P2): P2[] {
+  const map = JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData
+  const nodes = new Map<string, { p: P2; near: Set<string>; cost: number; prev?: string }>()
+  const key = (p: P2) => p.join(',')
+  for (const r of map.roads) {
+    if (r.width <= 2) continue
+    r.line.forEach((p, i) => {
+      if (!nodes.has(key(p))) nodes.set(key(p), { p, near: new Set(), cost: Infinity })
+      if (!i) return
+      nodes.get(key(p))!.near.add(key(r.line[i - 1]))
+      nodes.get(key(r.line[i - 1]))!.near.add(key(p))
+    })
+  }
+  const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  // Mulai dari tujuan, sehingga jalan buntu di dekat motor tidak pernah terpilih.
+  const open = new Set<string>(), end = [...nodes.values()].reduce((a, b) => (gap(a.p, to) < gap(b.p, to) ? a : b))
+  end.cost = 0
+  open.add(key(end.p))
+  while (open.size) {
+    const k = [...open].reduce((a, b) => (nodes.get(a)!.cost < nodes.get(b)!.cost ? a : b)), node = nodes.get(k)!
+    open.delete(k)
+    for (const n of node.near) {
+      const next = nodes.get(n)!, cost = node.cost + gap(node.p, next.p)
+      if (cost < next.cost) { next.cost = cost; next.prev = k; open.add(n) }
+    }
+  }
+  let at = [...nodes.values()].filter((n) => n.cost < Infinity).reduce((a, b) => (gap(a.p, from) < gap(b.p, from) ? a : b))
+  const out = [at.p]
+  while (at.prev) { at = nodes.get(at.prev)!; out.push(at.p) }
+  return out
+}
+
+/** Naik motor dari Danau Galau ke Tanjakan memakai tombol, tanpa teleport, lalu berjalan masuk. */
+async function riding() {
+  const page = await begin('motor')
+  await start(page)
+  await page.evaluate('__test.nearMotor()'); await page.waitForTimeout(300)
+  await page.keyboard.press('KeyE')
+  type Bike = { pos: P2; heading: number; speed: number }
+  const bike = () => page.evaluate('__test.bike()') as Promise<Bike>
+  const down = new Set<string>()
+  const hold = async (k: string, on: boolean) => {
+    if (on === down.has(k)) return
+    await (on ? page.keyboard.down(k) : page.keyboard.up(k))
+    if (on) down.add(k); else down.delete(k)
+  }
+  const shop = await page.evaluate('__test.shop(0)') as { door: P2; inside: P2 }
+  const path = route((await bike()).pos, shop.door), began = Date.now()
+  // Berhenti di jalan tepat di depan landaian.
+  const long = Math.hypot(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1])
+  const goal: P2 = [0, 1].map((i) => shop.door[i] + ((shop.door[i] - shop.inside[i]) / long) * 8) as P2
+  path.splice(-1, 1, goal)
+  let i = 0, stuck = 0, meters = 0, last = (await bike()).pos, photos = 0
+  while (Date.now() - began < 240_000) {
+    const b = await bike(), gone = Math.hypot(b.pos[0] - last[0], b.pos[1] - last[1])
+    meters += gone; last = b.pos
+    stuck = gone < 0.03 ? stuck + 1 : 0
+    if (stuck > 40) { console.log('motor tersangkut di', b.pos, 'menuju', path[i]); break }
+    while (i < path.length - 1 && Math.hypot(path[i][0] - b.pos[0], path[i][1] - b.pos[1]) < 5) i++
+    const dx = path[i][0] - b.pos[0], dz = path[i][1] - b.pos[1], away = Math.hypot(dx, dz)
+    if (i === path.length - 1 && away < 4) break
+    const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - b.heading), Math.cos(Math.atan2(dx, dz) - b.heading))
+    await hold('KeyA', off > 0.08); await hold('KeyD', off < -0.08)
+    const wanted = i === path.length - 1 && away < 15 ? 3 : Math.abs(off) > 0.35 ? 2.5 : away < 14 ? 5 : 11
+    await hold('KeyW', b.speed < wanted); await hold('KeyS', b.speed > wanted + 1.5)
+    if (meters > 250 * (photos + 1)) await shot(page, `motor${++photos}`)
+    await page.waitForTimeout(40)
+  }
+  for (const k of ['KeyA', 'KeyD', 'KeyW']) await hold(k, false)
+  await hold('KeyS', true); await page.waitForFunction('__test.bike().speed < 0.9'); await hold('KeyS', false)
+  const end = await bike()
+  console.log(`motor: ${meters.toFixed(0)} m dalam ${((Date.now() - began) / 1000).toFixed(0)} detik, berhenti ${Math.hypot(end.pos[0] - goal[0], end.pos[1] - goal[1]).toFixed(1)} m dari depan Tanjakan`)
+  await shot(page, 'motor-tiba')
+  await page.keyboard.press('KeyE'); await page.waitForTimeout(300)
+  // Jalan kaki ke bawah landaian, ke pintu, lalu ke dalam.
+  for (const to of [goal, shop.door, shop.inside]) {
+    await page.keyboard.down('KeyW')
+    for (let n = 0; n < 200; n++) {
+      const { pos } = await page.evaluate('__test.player()') as { pos: P2 }
+      if (Math.hypot(to[0] - pos[0], to[1] - pos[1]) < 0.5) break
+      await page.evaluate(`__test.look(${Math.atan2(pos[0] - to[0], pos[1] - to[1])})`)
+      await page.waitForTimeout(40)
+    }
+    await page.keyboard.up('KeyW')
+  }
+  console.log('sampai di dalam Tanjakan:', await page.evaluate('__test.inShop(0)'))
+  await page.waitForTimeout(500); await shot(page, 'tanjakan')
+}
+await Promise.all([meeting(), walking(), riding()])
 await browser.close()

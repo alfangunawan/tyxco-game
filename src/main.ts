@@ -23,7 +23,7 @@ import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
 import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
-import { buildPlants, scatter } from './world/plants.ts'
+import { buildPlants, NOT_REFLECTED, scatter, type Plants } from './world/plants.ts'
 import { buildingSigns, createLamps, createSigns, lampSpots } from './world/street.ts'
 import { createSukabirus } from './world/sukabirus.ts'
 import { createTanjakan, createWartegDanis } from './world/warung.ts'
@@ -62,6 +62,7 @@ async function start() {
   const settings = settingsFor(quality)
   const view = createView(canvas, settings)
   const { scene, camera } = view
+  camera.layers.enable(NOT_REFLECTED)
   const sky = createSky(view)
   const [concrete, tiles, grass, asphalt, paving] = await Promise.all([
     loadPbr('concrete_wall_006', 3, 0xa8a49b), loadPbr('clay_roof_tiles_02', 2, 0x8d5a44),
@@ -85,7 +86,8 @@ async function start() {
     concrete.color.setScalar(1.5)
   }
 
-  const lakes = map.water.map((w) => createLake(w, w.id === DANAU_GALAU ? settings.reflection : 0, concrete))
+  let plants: Plants | null = null
+  const lakes = map.water.map((w) => createLake(w, w.id === DANAU_GALAU ? settings.reflection : 0, concrete, (on) => plants?.simplify(on)))
   let time: TimeOfDay = 'siang'
   const setTime = async (t: TimeOfDay, seconds?: number) => {
     await sky.set(t, seconds, () => lakes.forEach((lake) => lake.setSun(t)))
@@ -121,9 +123,9 @@ async function start() {
   const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9) || furniture.blocked(p, 3)
   const [cx, cz] = CAMPUS_CENTER, area = (r: number): P2[] => [[cx - r, cz - r], [cx + r, cz - r], [cx + r, cz + r], [cx - r, cz + r]]
   const trees = [...scatter(area(330), 900, treeBlocked, 5), ...scatter(area(900), 900, treeBlocked, 6)]
-  const plants = await buildPlants(trees, settings.grass, (p) => collider.blocked(p, 1.8) || onRoad(p, 0.15))
+  plants = await buildPlants(trees, settings.grass, (p) => collider.blocked(p, 1.8) || onRoad(p, 0.15), settings.trees)
 
-  const lamps = createLamps(lampsAt, await loadModel('perabot/lampu/model.gltf'))
+  const lamps = createLamps(lampsAt)
 
   const world = [
     createSigns(signs, wall),
@@ -259,6 +261,18 @@ async function start() {
     void startScreen!.started.then((chosen) => { name = chosen; playing = true; lock() })
   }
 
+  // Tidak dibutuhkan di detik pertama, jadi tidak menahan tombol Mulai.
+  const loadLater = async () => {
+    void friend?.loadRest()
+    const model = await loadModel('perabot/lampu/model.gltf')
+    if (!model) return
+    lamps.detail(model)
+    addToWorld(lamps.group)
+  }
+
+  const models = params.has('bench') ? { player: await loadCharacter('pemain'), motor } : null
+  if (models) { addToWorld(models.player.object); addToWorld(motor.object) }
+  let settled = false
   let bench = params.has('bench') ? new Bench() : null
   if (bench) view.autoScale = false
 
@@ -267,7 +281,15 @@ async function start() {
   view.renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, now - last) / 1000
     last = now
-    if (bench?.update(camera, dt)) bench = null
+    if (settled && bench?.update(camera, dt)) bench = null
+    if (models) {
+      const { x: cx, z: cz } = camera.position, yaw = camera.rotation.y, at = (d: number, s: number): P2 => [cx - Math.sin(yaw) * d + Math.cos(yaw) * s, cz - Math.cos(yaw) * d - Math.sin(yaw) * s]
+      const [px, pz] = at(3.5, -0.7)
+      models.player.object.position.set(px, 0, pz)
+      models.player.play('walk')
+      models.player.update(dt, 1.4)
+      motor.update({ ...bike, pos: at(4.5, 1) }, dt)
+    }
     if (player && friend) {
       const controls = playing && !talk && !paused() ? input.state() : STILL
       if (riding) {
@@ -306,7 +328,7 @@ async function start() {
       eye.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
       follow.update(eye, dt, buildings, ground)
     }
-    plants.update(camera.position)
+    plants?.update(camera.position)
     lamps.update(camera.position)
     street.update(camera.position)
     lakes.forEach((lake) => lake.update(dt))
@@ -314,6 +336,7 @@ async function start() {
     if (document.body.dataset.ready !== '1') {
       document.body.dataset.ready = '1'
       startScreen?.ready()
+      void loadLater().then(() => { settled = true })
     }
   })
   if (import.meta.env.DEV) {
@@ -333,6 +356,7 @@ async function start() {
           mover = { ...mover, pos: [door[0] + (dx / d) * 7, door[1] + (dz / d) * 7], speed: 0 }
           follow.yaw = Math.atan2(dx, dz)
         },
+        shop: (i: number) => ({ door: shops[i].door, inside: shops[i].inside }),
         inShop: (i: number) => Math.hypot(mover.pos[0] - shops[i].inside[0], mover.pos[1] - shops[i].inside[1]) < 1,
         furnished: () => street.furnished,
         floor: () => ground.height(mover.pos),

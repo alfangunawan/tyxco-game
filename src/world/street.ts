@@ -4,6 +4,7 @@ import type { MapData, P2 } from '../map/types.ts'
 import { closest, Collider } from '../player/collision.ts'
 import { Kit, sign } from './kit.ts'
 import { LANDMARKS } from './landmarks.ts'
+import { NOT_REFLECTED } from './plants.ts'
 
 const CAMPUS_CENTER: P2 = [-100, -170]
 const LAMP_REACH = 350
@@ -104,21 +105,29 @@ export function lampSpots(map: MapData): P2[] {
   return spots
 }
 
-export interface Lamps { group: THREE.Group; update(eye: THREE.Vector3): void }
+export interface Lamps {
+  group: THREE.Group
+  update(eye: THREE.Vector3): void
+  /** Memasang model rinci yang dimuat belakangan. */
+  detail(model: THREE.Object3D): void
+}
 
 /** Model rinci hanya untuk lampu yang dekat; sisanya bentuk sederhana. */
-export function createLamps(spots: P2[], model: THREE.Object3D | null): Lamps {
+export function createLamps(spots: P2[]): Lamps {
+  let detailed = false
   const group = new THREE.Group(), parts: { mesh: THREE.InstancedMesh; near: boolean }[] = []
+  /** Bentuk sederhana yang hanya membuat bayangan bagi lampu rinci. */
+  const hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], near: boolean) => {
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length)
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.castShadow = !near || material === hidden
+    mesh.receiveShadow = material !== hidden
+    if (near) mesh.layers.set(NOT_REFLECTED)
     mesh.frustumCulled = false
     mesh.count = 0
     parts.push({ mesh, near })
     group.add(mesh)
   }
-  model?.updateMatrixWorld(true)
-  model?.traverse((o) => { if (o instanceof THREE.Mesh) add(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, true) })
   const iron = new THREE.MeshStandardMaterial({ color: 0x23272a, roughness: 0.6, metalness: 0.5 })
   add(new THREE.CylinderGeometry(0.05, 0.09, 3.2, 8).translate(0, 1.6, 0), iron, false)
   add(new THREE.CylinderGeometry(0.17, 0.11, 0.4, 8).translate(0, 3.33, 0), new THREE.MeshStandardMaterial({ color: 0xd9d6c8, roughness: 0.3 }), false)
@@ -127,13 +136,20 @@ export function createLamps(spots: P2[], model: THREE.Object3D | null): Lamps {
   const matrix = new THREE.Matrix4(), last = new THREE.Vector3(Infinity, 0, 0)
   return {
     group,
+    detail(model) {
+      model.updateMatrixWorld(true)
+      model.traverse((o) => { if (o instanceof THREE.Mesh) add(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, true) })
+      for (const { mesh, near } of [...parts]) if (!near) add(mesh.geometry, hidden, true)
+      detailed = true
+      last.setX(Infinity)
+    },
     update(eye) {
       if (last.distanceToSquared(eye) < 4) return
       last.copy(eye)
       const range = (from: number, to: number) => spots.filter(([x, z]) => { const d = Math.hypot(x - eye.x, z - eye.z); return d >= from && d < to })
-      const near = model ? range(0, NEAR_LAMP) : [], far = range(model ? NEAR_LAMP : 0, FAR_LAMP)
-      for (const { mesh, near: detailed } of parts) {
-        const list = detailed ? near : far
+      const near = detailed ? range(0, NEAR_LAMP) : [], far = range(detailed ? NEAR_LAMP : 0, FAR_LAMP)
+      for (const { mesh, near: close } of parts) {
+        const list = close ? near : far
         list.forEach(([x, z], i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, z)))
         mesh.count = list.length
         mesh.instanceMatrix.needsUpdate = true

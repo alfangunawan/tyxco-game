@@ -5,7 +5,9 @@ import type { Grip } from '../world/motor.ts'
 import { curl, point, reach } from './reach.ts'
 
 export type Action = 'idle' | 'walk' | 'run' | 'talk' | 'wave' | 'sit'
-const ACTIONS: Action[] = ['idle', 'walk', 'run', 'talk', 'wave', 'sit']
+const FIRST: Action[] = ['idle', 'walk', 'run', 'wave', 'sit']
+/** Berkas besar yang dimuat setelah permainan bisa dimulai. */
+const LATER: Action[] = ['talk']
 /** Laju asli rekaman gerak (m/s), supaya langkah kaki cocok dengan perpindahan. */
 const RECORDED_SPEED: Partial<Record<Action, number>> = { walk: 1.4, run: 3.06 }
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -17,6 +19,8 @@ export interface Character {
   update(dt: number, speed?: number): void
   /** Duduk di motor: titik asal `object` menjadi pinggul, tangan dan kaki mengikuti `grip`. */
   ride(grip: Grip | null): void
+  /** Memuat gerak yang ditunda. */
+  loadRest(): Promise<void>
 }
 
 function fbx(path: string) {
@@ -26,11 +30,13 @@ function fbx(path: string) {
   return tryLoad(path, () => new FBXLoader(manager).loadAsync(`/assets/${path}`))
 }
 
-let clips: Promise<Map<Action, THREE.AnimationClip>> | null = null
+const clips = new Map<Action[], Promise<Map<Action, THREE.AnimationClip>>>()
 
 /** Gerak dipakai bersama semua karakter. Perpindahan maju dibuang agar berjalan di tempat. */
-function loadClips() {
-  clips ??= Promise.all(ACTIONS.map(async (action) => {
+function loadClips(names: Action[]) {
+  const known = clips.get(names)
+  if (known) return known
+  const loading = Promise.all(names.map(async (action) => {
     const source = await fbx(`gerak/${action}.fbx`)
     const clip = source?.animations[0]
     if (!clip) return null
@@ -41,7 +47,8 @@ function loadClips() {
     }
     return [action, clip] as const
   })).then((list) => new Map(list.filter((x) => x !== null)))
-  return clips
+  clips.set(names, loading)
+  return loading
 }
 
 async function material(name: string, part: 'body' | 'head' | 'opacity'): Promise<THREE.MeshStandardMaterial> {
@@ -57,13 +64,13 @@ async function material(name: string, part: 'body' | 'head' | 'opacity'): Promis
 
 export async function loadCharacter(name: string): Promise<Character> {
   const object = new THREE.Group()
-  const [model, motions] = await Promise.all([fbx(`karakter/${name}/model.fbx`), loadClips()])
+  const [model, motions] = await Promise.all([fbx(`karakter/${name}/model.fbx`), loadClips(FIRST)])
   if (!model) {
     const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x4a6fa5 }))
     capsule.position.y = 0.88
     capsule.castShadow = true
     object.add(capsule)
-    return { object, play() {}, update() {}, ride() {} }
+    return { object, play() {}, update() {}, ride() {}, async loadRest() {} }
   }
 
   model.scale.setScalar(0.01)
@@ -135,6 +142,13 @@ export async function loadCharacter(name: string): Promise<Character> {
     ride(next) {
       grip = next
       if (!next) model.position.y = 0
+    },
+    async loadRest() {
+      for (const [name, clip] of await loadClips(LATER)) actions.set(name, mixer.clipAction(clip))
+      if (!current || !LATER.includes(current)) return
+      const waiting = current
+      current = 'idle'
+      character.play(waiting)
     },
   }
   character.play('idle')

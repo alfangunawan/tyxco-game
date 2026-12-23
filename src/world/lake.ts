@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Water as ReflectiveWater } from 'three/addons/objects/Water.js'
-import type { Water } from '../map/types.ts'
+import type { P2, Water } from '../map/types.ts'
 import { band, bankRing, oriented } from './shapes.ts'
 import { sunFor, type TimeOfDay } from './sky.ts'
 
@@ -36,8 +36,17 @@ export function waveNormals(size: number): THREE.DataTexture {
   return texture
 }
 
+/** Lebih jauh dari ini (m) permukaan danau nyaris tidak terlihat, jadi pantulannya tidak dihitung ulang. */
+const REFLECT_DISTANCE = 220
+
+export function reflects(ring: P2[], x: number, z: number): boolean {
+  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1])
+  const dx = Math.max(Math.min(...xs) - x, 0, x - Math.max(...xs)), dz = Math.max(Math.min(...zs) - z, 0, z - Math.max(...zs))
+  return Math.hypot(dx, dz) < REFLECT_DISTANCE
+}
+
 /** `reflection` 0 berarti air polos tanpa pantulan, untuk perairan yang jauh. */
-export function createLake(w: Water, reflection: number, bankMaterial: THREE.Material = new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 })) {
+export function createLake(w: Water, reflection: number, bankMaterial: THREE.Material = new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 }), simplify?: (on: boolean) => void) {
   bankMaterial.side = THREE.DoubleSide
   const ring = oriented(w.ring)
   const group = new THREE.Group()
@@ -51,6 +60,14 @@ export function createLake(w: Water, reflection: number, bankMaterial: THREE.Mat
       waterColor: WATER_COLOR, distortionScale: 1.5, fog: true,
     })
     water.material.uniforms.size.value = 6
+    const reflect = water.onBeforeRender
+    water.onBeforeRender = (...args) => {
+      const { x, z } = args[2].position
+      if (!reflects(ring, x, z)) return
+      simplify?.(true)
+      reflect.apply(water, args)
+      simplify?.(false)
+    }
   } else {
     mesh = new THREE.Mesh(surface, new THREE.MeshStandardMaterial({ color: WATER_COLOR, roughness: 0.15 }))
   }

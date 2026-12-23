@@ -16,3 +16,18 @@ Hasil akhir tahap 1. Titik uji Tokong Nanas sudah dipindah ke lokasi gedung yang
 | rendah | 59,9 | 50,5 |
 | sedang (bawaan) | 59,8 | 45,3 |
 | tinggi | 55,4 | 25,4 |
+
+## Tahap 2
+
+Enam titik (Tokong Nanas, Danau Galau, TULT, asrama, Rektorat, Tanjakan), 5 detik per titik setelah 2 detik pemanasan, dengan satu karakter dan motor ikut tampil. Resolusi otomatis dimatikan. Laptop memakai baterai. Angka kecil di layar 60 Hz berarti satu frame terlewat (33 ms), jadi 1% terendah mudah bergeser antara 30 dan 55.
+
+| Grafis | Rata-rata | 1% terendah | Titik terberat (1% terendah) |
+|---|---|---|---|
+| rendah | 59,9 | 48,2 | TULT 29,1 |
+| sedang (bawaan), laptop dingin, dua kali | 60,0 / 60,0 | 54,5 / 54,8 | Tokong Nanas 53,7 |
+| sedang, tepat setelah uji tinggi | 59,8 | 42,2 | Rektorat 30,1 |
+| tinggi | 56,2 | 28,2 | Tokong Nanas 22,4 |
+
+Sebelum dirampingkan, sedang mendapat 58,0 rata-rata dan 22,3 di titik terberat. Yang diubah: pantulan danau berhenti di luar 220 m dan memakai pohon ringan, pohon rinci sampai 50 m, rumput dijarangkan di luar 20 m, bayangan lampu dan motor parkir memakai bentuk sederhana.
+
+Unduhan awal 54,2 MB di server dev (batas 60 MB). Perabot dan tekstur warung menyusul saat didekati.

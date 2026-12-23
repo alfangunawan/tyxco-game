@@ -82,25 +82,48 @@ function createLines({ poles, spans }: ReturnType<typeof powerLines>, paint?: TH
 
 interface Parked { pos: P2; heading: number; y: number }
 
-/** Motor parkir: satu bentuk, warna bodi berbeda-beda. */
-function createParked(list: Parked[]): THREE.Group {
+const BIKE_DETAIL = 40, BIKE_FAR = 180
+
+/** Motor parkir: satu bentuk, warna bodi berbeda-beda. Bagian kecil hanya digambar dari dekat. */
+function createParked(list: Parked[]) {
   const group = new THREE.Group(), { object } = createMotor(0xffffff), up = new THREE.Vector3(0, 1, 0)
   object.updateMatrixWorld(true)
   const places = list.map(({ pos, heading, y }) => new THREE.Matrix4().compose(
     new THREE.Vector3(pos[0], y, pos[1]), new THREE.Quaternion().setFromAxisAngle(up, heading), new THREE.Vector3(1, 1, 1)))
   const colors = [0x15161a, 0xb8bcc2, 0x1f3f7a, 0x8c1518, 0xe6e6e2, 0x4a4d50].map((c) => new THREE.Color(c)), matrix = new THREE.Matrix4()
+  const parts: { mesh: THREE.InstancedMesh; local: THREE.Matrix4; body: boolean; reach: number }[] = []
   object.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
     const mesh = new THREE.InstancedMesh(o.geometry, o.material, list.length)
-    places.forEach((m, i) => {
-      mesh.setMatrixAt(i, matrix.multiplyMatrices(m, o.matrixWorld))
-      if (o.material instanceof THREE.MeshPhysicalMaterial && o.material.color.getHex() === 0xffffff) mesh.setColorAt(i, colors[i % colors.length])
-    })
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.computeBoundingSphere()
+    o.geometry.computeBoundingBox()
+    const size = o.geometry.boundingBox!.getSize(new THREE.Vector3()), large = Math.max(size.x, size.y, size.z) > 0.5
+    mesh.castShadow = large
+    mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    parts.push({ mesh, local: o.matrixWorld.clone(), reach: large ? BIKE_FAR : BIKE_DETAIL, body: o.material instanceof THREE.MeshPhysicalMaterial && o.material.color.getHex() === 0xffffff })
     group.add(mesh)
   })
-  return group
+  const last = new THREE.Vector3(Infinity, 0, 0)
+  return {
+    group,
+    update(eye: THREE.Vector3) {
+      if (last.distanceToSquared(eye) < 4) return
+      last.copy(eye)
+      for (const { mesh, local, body, reach } of parts) {
+        let n = 0
+        list.forEach(({ pos }, i) => {
+          if (Math.hypot(pos[0] - eye.x, pos[1] - eye.z) > reach) return
+          mesh.setMatrixAt(n, matrix.multiplyMatrices(places[i], local))
+          if (body) mesh.setColorAt(n, colors[i % colors.length])
+          n++
+        })
+        mesh.count = n
+        mesh.visible = n > 0
+        mesh.instanceMatrix.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
+    },
+  }
 }
 
 /** Warung kelontong polos di timur Warteg Danis. */
@@ -168,7 +191,7 @@ export function createSukabirus(map: MapData, warungs: Warung[], paint: Required
     }
   }
   const bikes = createParked(parked)
-  group.add(createLines(lines, stone), bikes, createKelontong(map, paint.wall, paint.tin))
+  group.add(createLines(lines, stone), bikes.group, createKelontong(map, paint.wall, paint.tin))
 
   let asked = false, furnished = false
   const furnish = async () => {
@@ -197,7 +220,7 @@ export function createSukabirus(map: MapData, warungs: Warung[], paint: Required
     solids: [...parked.map((p) => box(p.pos, p.heading, 0.32, 0.92)), ...lines.poles.map((p) => box(p, 0, 0.17, 0.17))],
     update(eye) {
       const near = Math.min(...centers.map(([x, z]) => Math.hypot(x - eye.x, z - eye.z)))
-      bikes.visible = near < 220
+      bikes.update(eye)
       if (asked || near > LOAD_DISTANCE) return
       asked = true
       void furnish()

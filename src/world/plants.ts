@@ -36,9 +36,9 @@ const SPECIES: Species[] = [
   { preset: 'Ash Small', seed: 37, height: 6, tint: 0xa8bd72 },
 ]
 const CHUNK = 60
-/** Di dalam jarak ini pohon memakai model penuh, di luarnya model ringan. */
-const NEAR = 65
 const FAR = 480
+/** Pohon yang lebih jauh dari ini terlalu kecil untuk terlihat di pantulan air. */
+const REFLECTED = 200
 
 interface Model { bark: THREE.BufferGeometry; leaves: THREE.BufferGeometry; barkMaterial: THREE.Material; leafMaterial: THREE.Material }
 interface TreeChunk { center: P2; near: THREE.Object3D[]; far: THREE.Object3D[] }
@@ -99,9 +99,15 @@ function roundNormals(leaves: THREE.BufferGeometry, height: number) {
   }
 }
 
-export interface Plants { group: THREE.Group; update(eye: THREE.Vector3): void }
+export interface Plants {
+  group: THREE.Group
+  update(eye: THREE.Vector3): void
+  /** Selama pantulan air digambar: semua pohon memakai model ringan, yang jauh dilewati. */
+  simplify(on: boolean): void
+}
 
-export async function buildPlants(trees: P2[], grassDensity: number, grassBlocked: (p: P2) => boolean): Promise<Plants> {
+export async function buildPlants(trees: P2[], grassDensity: number, grassBlocked: (p: P2) => boolean, detail: number): Promise<Plants> {
+  let close: TreeChunk[] = [], distant: TreeChunk[] = []
   const group = new THREE.Group()
   const chunks = new Map<string, TreeChunk>()
 
@@ -146,18 +152,33 @@ export async function buildPlants(trees: P2[], grassDensity: number, grassBlocke
   return {
     group,
     update(eye) {
+      close = []
+      distant = []
       for (const c of chunks.values()) {
         const d = Math.hypot(eye.x - c.center[0], eye.z - c.center[1])
-        for (const o of c.near) o.visible = d < NEAR
-        for (const o of c.far) o.visible = d >= NEAR && d < FAR
+        for (const o of c.near) o.visible = d < detail
+        for (const o of c.far) o.visible = d >= detail && d < FAR
+        if (d < detail) close.push(c)
+        else if (d > REFLECTED && d < FAR) distant.push(c)
       }
       grass?.update(eye)
+    },
+    simplify(on) {
+      for (const c of close) {
+        for (const o of c.near) o.visible = !on
+        for (const o of c.far) o.visible = on
+      }
+      for (const c of distant) for (const o of c.far) o.visible = !on
     },
   }
 }
 
 const GRASS_RADIUS = 40
 const GRASS_CELL = 5
+/** Mulai sejauh ini (m) rumput dijarangkan separuh; bedanya tidak terlihat. */
+const GRASS_SPARSE = 20
+/** Lapisan yang tidak ikut digambar pada pantulan danau. */
+export const NOT_REFLECTED = 1
 
 /** Rumpun rumput hanya di sekitar kamera, dipindah saat kamera berganti petak. */
 async function buildGrass(density: number, blocked: (p: P2) => boolean) {
@@ -191,6 +212,7 @@ async function buildGrass(density: number, blocked: (p: P2) => boolean) {
   mesh.frustumCulled = false
   mesh.receiveShadow = true
   mesh.name = 'rumput'
+  mesh.layers.set(NOT_REFLECTED)
 
   const cache = new Map<string, THREE.Matrix4[]>()
   const cell = (i: number, j: number) => {
@@ -220,7 +242,8 @@ async function buildGrass(density: number, blocked: (p: P2) => boolean) {
       for (let i = -cells; i <= cells; i++) {
         for (let j = -cells; j <= cells; j++) {
           if (Math.hypot(i, j) > cells) continue
-          for (const m of cell(ci + i, cj + j)) mesh.setMatrixAt(n++, m)
+          const list = cell(ci + i, cj + j), every = Math.hypot(i, j) * GRASS_CELL > GRASS_SPARSE ? 2 : 1
+          for (let k = 0; k < list.length; k += every) mesh.setMatrixAt(n++, list[k])
         }
       }
       mesh.count = n
