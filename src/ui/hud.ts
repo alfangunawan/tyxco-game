@@ -1,10 +1,23 @@
 import type { Line } from '../story/dialogue.ts'
+import { ipk, type Status } from '../story/status.ts'
 
 export function el(className: string, text = '', tag = 'div'): HTMLElement {
   const node = document.createElement(tag)
   node.className = className
   node.textContent = text
   return node
+}
+
+/** Kartu bab tampil paling sedikit selama ini (ms). */
+const CARD_TIME = 2600
+
+function meter(label: string) {
+  const root = el('ukuran', label), bar = el('batang'), fill = el('isi')
+  bar.setAttribute('role', 'meter')
+  bar.setAttribute('aria-label', label)
+  bar.append(fill)
+  root.append(bar)
+  return { root, set(value: number) { fill.style.width = `${value}%`; bar.setAttribute('aria-valuenow', String(Math.round(value))) } }
 }
 
 export class Hud {
@@ -14,15 +27,25 @@ export class Hud {
   private hint = el('petunjuk')
   private speed = el('laju')
   private box = el('dialog')
+  private goal = el('tujuan')
+  private stats = el('status')
+  private grade = el('angka')
+  private money = el('angka')
+  private energy = meter('Energi')
+  private bond = meter('Relasi')
   private notice = el('petunjuk klik', 'Klik layar untuk lanjut')
 
   constructor(root: HTMLElement) {
     this.root = root
-    this.hint.hidden = this.box.hidden = this.notice.hidden = this.speed.hidden = true
+    this.hint.hidden = this.box.hidden = this.notice.hidden = this.speed.hidden = this.goal.hidden = this.stats.hidden = true
+    this.goal.setAttribute('role', 'status')
+    this.stats.setAttribute('role', 'group')
+    this.stats.setAttribute('aria-label', 'Status')
+    this.stats.append(this.grade, this.money, this.energy.root, this.bond.root)
     this.box.setAttribute('role', 'dialog')
     this.box.setAttribute('aria-label', 'Percakapan')
     this.box.setAttribute('aria-live', 'polite')
-    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.notice, this.speed, this.box)
+    root.append(el('atribusi', '© OpenStreetMap contributors'), this.goal, this.stats, this.hint, this.notice, this.speed, this.box)
   }
 
   showHint(text: string | null) {
@@ -34,6 +57,35 @@ export class Hud {
   showSpeed(speed: number | null) {
     this.speed.hidden = speed === null
     if (speed !== null) this.speed.textContent = `${Math.round(Math.abs(speed) * 3.6)} km/jam`
+  }
+
+  showObjective(semester: number, text: string | null) {
+    this.goal.hidden = !text
+    const next = `${semester}|${text}`
+    if (!text || this.goal.dataset.isi === next) return
+    this.goal.dataset.isi = next
+    this.goal.replaceChildren(el('semester', `Semester ${semester}`), el('langkah', text))
+  }
+
+  /** IPK dihitung dari `semesters` semester yang sudah selesai. */
+  showStatus(s: Status | null, semesters = 0) {
+    this.stats.hidden = !s
+    if (!s) return
+    const grade = ipk(s, semesters)
+    this.grade.textContent = `IPK ${grade === null ? '-' : grade.toFixed(2).replace('.', ',')}`
+    this.money.textContent = `Rp${s.uang}rb`
+    this.energy.set(s.energi)
+    this.bond.set(s.relasi)
+  }
+
+  /** Menutup layar dengan judul bab sampai `until` selesai. */
+  async chapterCard(title: string, subtitle: string, until: Promise<unknown>): Promise<void> {
+    const card = el('kartu')
+    card.append(el('judul', title, 'h2'), el('kalimat', subtitle, 'p'))
+    this.root.append(card)
+    await Promise.allSettled([until, new Promise((done) => setTimeout(done, CARD_TIME))])
+    await card.animate([{ opacity: 1 }, { opacity: 0 }], 600).finished
+    card.remove()
   }
 
   /** Tampil bila browser menolak mengunci kursor, sehingga mouse belum menggerakkan kamera. */

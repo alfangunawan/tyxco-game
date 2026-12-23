@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
+import { createRouter } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
-import { Collider } from '../src/player/collision.ts'
 
 // Pakai: node tools/play.ts <folder>. Memainkan tiga alur sekaligus dan memotretnya.
 const dir = process.argv[2]
@@ -43,46 +43,7 @@ async function walking() {
   console.log('menabrak Tokong Nanas (sisi timur x=-119):', await go('__test.teleport(-113, -205); __test.look(1.5708)', 2500))
   await shot(page, 'tabrak')
 }
-/** Rute terpendek lewat jalan. Titik jalan OSM yang sama menyambungkan dua jalan. */
-function route(from: P2, to: P2): P2[] {
-  const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
-  const map = JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData
-  const nodes = new Map<string, { p: P2; near: Map<string, number>; cost: number; prev?: string }>()
-  // Sebagian gang di OSM menembus denah gedung; pemain pun akan memilih jalan lain.
-  const buildings = new Collider(map.buildings.map((b) => b.ring))
-  const clear = (a: P2, b: P2) => {
-    const n = Math.ceil(gap(a, b))
-    for (let k = 0; k <= n; k++) if (buildings.blocked([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], 0.8)) return false
-    return true
-  }
-  const key = (p: P2) => p.join(',')
-  for (const r of map.roads) {
-    r.line.forEach((p, i) => {
-      if (!nodes.has(key(p))) nodes.set(key(p), { p, near: new Map(), cost: Infinity })
-      if (!i || !clear(r.line[i - 1], p)) return
-      // Jalan setapak hanya bila perlu.
-      const cost = gap(r.line[i - 1], p) * (r.width > 2 ? 1 : 3)
-      nodes.get(key(p))!.near.set(key(r.line[i - 1]), cost)
-      nodes.get(key(r.line[i - 1]))!.near.set(key(p), cost)
-    })
-  }
-  // Mulai dari tujuan, sehingga jalan buntu di dekat motor tidak pernah terpilih.
-  const open = new Set<string>(), end = [...nodes.values()].reduce((a, b) => (gap(a.p, to) < gap(b.p, to) ? a : b))
-  end.cost = 0
-  open.add(key(end.p))
-  while (open.size) {
-    const k = [...open].reduce((a, b) => (nodes.get(a)!.cost < nodes.get(b)!.cost ? a : b)), node = nodes.get(k)!
-    open.delete(k)
-    for (const [n, step] of node.near) {
-      const next = nodes.get(n)!, cost = node.cost + step
-      if (cost < next.cost) { next.cost = cost; next.prev = k; open.add(n) }
-    }
-  }
-  let at = [...nodes.values()].filter((n) => n.cost < Infinity).reduce((a, b) => (gap(a.p, from) < gap(b.p, from) ? a : b))
-  const out = [at.p]
-  while (at.prev) { at = nodes.get(at.prev)!; out.push(at.p) }
-  return out
-}
+const route = createRouter(JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData)
 
 /** Naik motor dari Danau Galau ke Tanjakan memakai tombol, tanpa teleport, lalu berjalan masuk. */
 async function riding() {

@@ -6,10 +6,15 @@ import { FollowCamera, type Room } from './player/camera.ts'
 import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
-import { nearestRoadPoint, RADIUS, step, turnToward, type Mover } from './player/movement.ts'
+import { nearestRoadPoint, RADIUS, step, WALK_SPEED, turnToward, type Mover } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride, type Rider } from './player/riding.ts'
 import { ario as arioScript, arioLagi } from './story/ario.ts'
+import { browserStorage } from './core/storage.ts'
+import { CHAPTERS } from './story/chapters.ts'
 import { Dialogue } from './story/dialogue.ts'
+import { fresh, store } from './story/save.ts'
+import type { Effect } from './story/status.ts'
+import { Story } from './story/story.ts'
 import type { Hud } from './ui/hud.ts'
 import { PauseMenu, type StartScreen } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
@@ -25,6 +30,8 @@ const MOUNT_DISTANCE = 2
 /** Turun hanya boleh saat hampir berhenti (m/s). */
 const DISMOUNT_SPEED = 1
 const WAVE_DISTANCE = 14
+/** Jarak lari yang menghabiskan satu energi (m). */
+const METERS_PER_ENERGY = 50
 const STILL = { x: 0, z: 0, run: false }
 
 /** Dunia luar yang sudah jadi, siap dimainkan. */
@@ -70,7 +77,9 @@ export async function createPlay(world: World): Promise<Play> {
   const input = new Input(window)
   const follow = new FollowCamera(camera, canvas)
   let mover: Mover = { pos: walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 }
-  let playing = false, met = false, name = '', menuShownAt = 0
+  let playing = false, met = false, name = '', menuShownAt = 0, ran = 0
+  let story = new Story(CHAPTERS, fresh(''))
+  const save = () => store(story.toSave(), browserStorage())
   let talk: Dialogue | null = null
   let riding = false
   const parked = walls.nearestFree(nearestRoadPoint([START[0] + 4, START[1] + 3], map.roads), 0.6)
@@ -159,7 +168,14 @@ export async function createPlay(world: World): Promise<Play> {
     document.exitPointerLock()
     refresh()
   }
-  void startScreen.started.then((chosen) => { name = chosen; playing = true; lock() })
+  void startScreen.started.then((chosen) => {
+    name = chosen.nama
+    story = new Story(CHAPTERS, chosen)
+    story.onMission = save
+    save()
+    playing = true
+    lock()
+  })
 
   const eye = new THREE.Vector3()
   const update = (dt: number) => {
@@ -172,7 +188,9 @@ export async function createPlay(world: World): Promise<Play> {
       player.update(dt)
       if (Math.abs(bike.speed) > 1) follow.settle(bike.heading, dt)
     } else {
-      mover = step(mover, controls, follow.yaw, dt, walls)
+      mover = step(mover, controls, follow.yaw, dt, walls, story.status.energi <= 0)
+      if (mover.speed > WALK_SPEED + 0.5) ran += mover.speed * dt
+      if (ran >= METERS_PER_ENERGY) { ran -= METERS_PER_ENERGY; story.apply({ energi: -1 }) }
       // Motor yang parkir mendorong pemain ke samping, bukan ditembus.
       const dx = mover.pos[0] - bike.pos[0], dz = mover.pos[1] - bike.pos[1], away = Math.hypot(dx, dz)
       if (away < 0.6 && away > 1e-3) mover.pos = walls.move(mover.pos, [bike.pos[0] + (dx / away) * 0.6, bike.pos[1] + (dz / away) * 0.6], RADIUS)
@@ -190,6 +208,8 @@ export async function createPlay(world: World): Promise<Play> {
     friend.update(dt)
     hud.showHint(canTalk() ? 'E - Ngobrol' : canMount() ? 'E - Naik motor' : canDismount() ? 'E - Turun' : null)
     hud.showSpeed(riding ? bike.speed : null)
+    hud.showObjective(story.chapter?.semester ?? 0, playing ? story.objective || null : null)
+    hud.showStatus(playing ? story.status : null, story.semesters)
     const fov = riding ? 60 + 8 * Math.max(0, bike.speed / MAX_SPEED) : 60
     if (Math.abs(fov - camera.fov) > 0.05) {
       camera.fov += (fov - camera.fov) * Math.min(1, dt * 3)
@@ -224,6 +244,8 @@ export async function createPlay(world: World): Promise<Play> {
         stuck: () => walls.blocked(mover.pos, RADIUS - 0.01),
         time: () => world.time(),
         name: () => name,
+        status: () => story.status,
+        effect: (e: Effect) => story.apply(e),
       },
     })
   }

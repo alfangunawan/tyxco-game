@@ -19,11 +19,12 @@ export function turnToward(from: number, to: number, amount: number): number {
   return from + diff * Math.min(1, amount)
 }
 
-export function step(m: Mover, i: InputState, camYaw: number, rawDt: number, c: Collider): Mover {
+/** `tired`: lari berubah menjadi jalan. */
+export function step(m: Mover, i: InputState, camYaw: number, rawDt: number, c: Collider, tired = false): Mover {
   const dt = Math.min(rawDt, MAX_DT)
   if (dt <= 0) return m
   const moving = i.x !== 0 || i.z !== 0
-  const target = moving ? (i.run ? RUN_SPEED : WALK_SPEED) : 0
+  const target = moving ? (i.run && !tired ? RUN_SPEED : WALK_SPEED) : 0
   const change = Math.max(-ACCELERATION * dt, Math.min(ACCELERATION * dt, target - m.speed))
   const speed = m.speed + change
 

@@ -29,3 +29,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .layar-peta { position: absolute; inset: 0; }
 .peta-besar { display: block; }
 .petunjuk-peta { position: absolute; left: 16px; bottom: 12px; padding: 6px 12px; border-radius: 6px; background: rgb(18 26 23 / 0.85); font-size: 14px; }
+.tujuan { position: absolute; left: 16px; top: 16px; max-width: min(340px, 40vw); padding: 10px 14px; border-left: 3px solid #f2c14e; border-radius: 6px; background: rgb(18 26 23 / 0.85); }
+.semester { font-size: 13px; color: #f2c14e; }
+.langkah { font-size: 17px; line-height: 1.35; }
+.status { position: absolute; left: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; gap: 4px 14px; padding: 10px 14px; border-radius: 6px; background: rgb(18 26 23 / 0.8); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ukuran { display: grid; gap: 3px; }
+.batang { width: 84px; height: 6px; border-radius: 3px; background: #43524a; overflow: hidden; }
+.isi { height: 100%; background: #f2c14e; transition: width 0.4s; }
+.kartu { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0e1210; text-align: center; pointer-events: auto; }
+.kartu .judul { font-size: 44px; }
+@media (max-width: 1180px) { .dialog { bottom: 108px; } }

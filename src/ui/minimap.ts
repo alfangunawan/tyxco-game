@@ -78,8 +78,22 @@ function drawWorld(map: MapData): HTMLCanvasElement {
   return canvas
 }
 
+/** Titik yang jauh menempel di tepi supaya arahnya tetap terlihat. */
+function dot(g: CanvasRenderingContext2D, p: P2, view: MapView, radius: number, color: string) {
+  const [x, y] = toPixel(p, view), [w, h] = view.size, edge = radius + 3
+  g.beginPath()
+  g.arc(Math.min(w - edge, Math.max(edge, x)), Math.min(h - edge, Math.max(edge, y)), radius, 0, Math.PI * 2)
+  g.fillStyle = color
+  g.fill()
+  g.lineWidth = 1.5
+  g.strokeStyle = '#fff'
+  g.stroke()
+}
+
 export class Minimap {
   big = false
+  private goal: P2 | null = null
+  private path: P2[] = []
   private world: HTMLCanvasElement
   private labels: Label[]
   private mini = document.createElement('canvas')
@@ -109,7 +123,14 @@ export class Minimap {
     this.screen.hidden = !this.big
   }
 
-  update(pos: P2, heading: number, motor: P2) {
+  /** Penanda tujuan dan garis rute menuju ke sana. */
+  showGoal(goal: P2 | null, path: P2[] = []) {
+    this.goal = goal
+    this.path = path
+  }
+
+  /** `motor` null selama belum bisa dipakai. */
+  update(pos: P2, heading: number, motor: P2 | null) {
     this.mini.hidden = this.big
     if (this.big) {
       const view = BIG_VIEW(window.innerWidth, window.innerHeight), [x, y] = toPixel(pos, view)
@@ -120,7 +141,7 @@ export class Minimap {
     }
   }
 
-  private draw(canvas: HTMLCanvasElement, view: MapView, pos: P2, heading: number, motor: P2) {
+  private draw(canvas: HTMLCanvasElement, view: MapView, pos: P2, heading: number, motor: P2 | null) {
     const ratio = Math.min(2, window.devicePixelRatio), [w, h] = view.size
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
       canvas.width = Math.round(w * ratio)
@@ -134,17 +155,11 @@ export class Minimap {
     g.fillRect(0, 0, w, h)
     const [x, y] = toPixel([WORLD.minX, WORLD.minZ], view)
     g.drawImage(this.world, x, y, (WORLD.maxX - WORLD.minX) / view.metersPerPixel, (WORLD.maxZ - WORLD.minZ) / view.metersPerPixel)
+    this.drawRoute(g, view)
     if (this.big) this.drawLabels(g, view)
 
-    const [mx, my] = toPixel(motor, view)
-    g.beginPath()
-    // Di minimap, motor yang jauh menempel di tepi supaya arahnya tetap terlihat.
-    g.arc(Math.min(w - 8, Math.max(8, mx)), Math.min(h - 8, Math.max(8, my)), 5, 0, Math.PI * 2)
-    g.fillStyle = '#d8362c'
-    g.fill()
-    g.lineWidth = 1.5
-    g.strokeStyle = '#fff'
-    g.stroke()
+    if (motor) dot(g, motor, view, 5, '#d8362c')
+    if (this.goal) dot(g, this.goal, view, 7, COLORS.story)
 
     g.save()
     g.translate(...toPixel(pos, view))
@@ -157,6 +172,16 @@ export class Minimap {
     g.fill()
     g.stroke()
     g.restore()
+  }
+
+  private drawRoute(g: CanvasRenderingContext2D, view: MapView) {
+    if (!this.goal || !this.path.length) return
+    g.beginPath()
+    this.path.forEach((p, i) => (i ? g.lineTo(...toPixel(p, view)) : g.moveTo(...toPixel(p, view))))
+    g.lineCap = g.lineJoin = 'round'
+    g.lineWidth = 4
+    g.strokeStyle = COLORS.story
+    g.stroke()
   }
 
   private drawLabels(g: CanvasRenderingContext2D, view: MapView) {

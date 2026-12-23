@@ -1,3 +1,5 @@
+import { browserStorage } from './storage.ts'
+
 export type Quality = 'rendah' | 'sedang' | 'tinggi'
 export interface QualitySettings {
   cascades: 1 | 2 | 3
@@ -23,10 +25,12 @@ export const QUALITIES = Object.keys(SETTINGS) as Quality[]
 export const settingsFor = (q: Quality): QualitySettings => SETTINGS[q]
 
 export function savedQuality(override: string | null = null): Quality {
-  const saved = (override ?? localStorage.getItem(STORAGE_KEY)) as Quality
+  const saved = (override ?? browserStorage().getItem(STORAGE_KEY)) as Quality
   return QUALITIES.includes(saved) ? saved : 'sedang'
 }
-export const saveQuality = (q: Quality) => localStorage.setItem(STORAGE_KEY, q)
+export function saveQuality(q: Quality) {
+  try { browserStorage().setItem(STORAGE_KEY, q) } catch { /* Penyimpanan penuh: pilihan hanya berlaku lewat alamat. */ }
+}
 
 /** Skala resolusi berikutnya, dari rata-rata lama frame (ms). */
 export function nextScale(scale: number, avgFrameMs: number): number {

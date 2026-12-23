@@ -19,6 +19,11 @@ test('lari lebih cepat, diagonal tidak lebih cepat dari lurus', () => {
   expect(go({ x: 1, z: -1, run: false })).toBeCloseTo(1.6, 1)
   expect(go({ x: 0, z: -1, run: true })).toBeCloseTo(4.5, 1)
 })
+test('energi habis: tombol lari hanya berjalan', () => {
+  let m: Mover = { pos: [0, 0], heading: 0, speed: 0 }
+  for (let k = 0; k < 120; k++) m = step(m, { x: 0, z: -1, run: true }, 0, 1 / 60, open, true)
+  expect(m.speed).toBeCloseTo(1.6, 1)
+})
 test('arah maju mengikuti arah kamera', () => {
   let m: Mover = { pos: [0, 0], heading: 0, speed: 0 }
   for (let k = 0; k < 60; k++) m = step(m, { x: 0, z: -1, run: false }, Math.PI / 2, 1 / 60, open)

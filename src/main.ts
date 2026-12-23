@@ -9,6 +9,9 @@ import type { MapData, P2 } from './map/types.ts'
 import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { ARIO, createPlay, START } from './play.ts'
+import { browserStorage } from './core/storage.ts'
+import { CHAPTERS } from './story/chapters.ts'
+import { load } from './story/save.ts'
 import { Hud } from './ui/hud.ts'
 import { StartScreen } from './ui/menu.ts'
 import { buildBuildings } from './world/buildings.ts'
@@ -37,7 +40,7 @@ function webgl2Available(): boolean {
 }
 
 async function start() {
-  const startScreen = photo ? null : new StartScreen(ui)
+  const startScreen = photo ? null : new StartScreen(ui, load(browserStorage(), CHAPTERS), CHAPTERS.length)
   const response = await fetch('/map.json')
   if (!response.ok) throw new Error(`map.json: ${response.status}`)
   const map = (await response.json()) as MapData

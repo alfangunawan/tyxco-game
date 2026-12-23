@@ -1,11 +1,14 @@
 import { QUALITIES, saveQuality, type Quality } from '../core/quality.ts'
+import { browserStorage } from '../core/storage.ts'
+import { erase, fresh, type Save } from '../story/save.ts'
 import { el } from './hud.ts'
 
 const DEFAULT_NAME = 'Alfan'
 const MAX_NAME = 20
-const NAME_KEY = 'nama'
 
 export const cleanName = (text: string) => text.trim().slice(0, MAX_NAME).trim() || DEFAULT_NAME
+
+const CONTROLS = 'WASD jalan · Shift lari · Mouse melihat · E interaksi · M peta · Esc menu'
 
 function button(text: string, action?: () => void): HTMLButtonElement {
   const node = el('tombol', text, 'button') as HTMLButtonElement
@@ -15,49 +18,72 @@ function button(text: string, action?: () => void): HTMLButtonElement {
 
 /** Layar awal. Tampil sejak dunia masih dimuat; tombolnya aktif setelah `ready`. */
 export class StartScreen {
-  readonly started: Promise<string>
+  /** Simpanan yang dilanjutkan, atau yang baru dengan nama isian. */
+  readonly started: Promise<Save>
   private screen = el('layar')
-  private go = button('Memuat dunia…')
+  private go: HTMLButtonElement[] = []
 
-  constructor(root: HTMLElement) {
+  /** `chapters`: jumlah bab yang ada, untuk menyebut simpanan yang sudah tamat. */
+  constructor(root: HTMLElement, saved: Save | 'rusak' | null, chapters: number) {
+    root.append(this.screen)
+    this.started = new Promise((resolve) => {
+      const finish = (save: Save) => {
+        (document.activeElement as HTMLElement | null)?.blur()
+        this.screen.remove()
+        resolve(save)
+      }
+      if (saved && saved !== 'rusak') this.offer(saved, chapters, finish)
+      else this.ask(finish, saved === 'rusak' ? 'Simpanan lama tidak terbaca. Mulai baru, ya.' : 'Hari pertama jadi mahasiswa. Siap?')
+    })
+  }
+
+  ready() {
+    this.loaded = true
+    for (const b of this.go) { b.disabled = false; b.textContent = b.dataset.teks! }
+  }
+
+  private loaded = false
+  private main(text: string) {
+    const b = button(this.loaded ? text : 'Memuat dunia…')
+    b.dataset.teks = text
+    b.type = 'submit'
+    b.disabled = !this.loaded
+    this.go = [b]
+    return b
+  }
+
+  private panel(intro: string, onSubmit: () => void, ...content: HTMLElement[]) {
     const form = el('panel', '', 'form') as HTMLFormElement
+    form.append(el('judul', 'Perjalanan Mahasiswa', 'h1'), el('kalimat', intro, 'p'), ...content, el('kendali', CONTROLS, 'p'))
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (this.loaded) onSubmit() })
+    this.screen.replaceChildren(form)
+  }
+
+  private offer(saved: Save, chapters: number, finish: (save: Save) => void) {
+    const where = saved.bab < chapters ? `Semester ${saved.bab + 1}` : 'jelajah kampus'
+    const again = button('Mulai baru', () => this.ask(finish, 'Progres lama akan dihapus begitu kamu mulai.', saved.nama))
+    again.type = 'button'
+    this.panel(`Halo lagi, ${saved.nama}.`, () => finish(saved), this.main(`Lanjut ${where}`), again)
+  }
+
+  private ask(finish: (save: Save) => void, intro: string, name = DEFAULT_NAME) {
     const label = el('isian', 'Nama kamu', 'label') as HTMLLabelElement
     const input = el('nama', '', 'input') as HTMLInputElement
     input.id = label.htmlFor = 'nama'
     input.maxLength = MAX_NAME
     input.autocomplete = 'off'
-    input.value = cleanName(localStorage.getItem(NAME_KEY) ?? '')
-    this.go.type = 'submit'
-    this.go.disabled = true
-    form.append(
-      el('judul', 'Perjalanan Mahasiswa', 'h1'), el('kalimat', 'Hari pertama PKKMB. Ada yang melambai di tepi danau.', 'p'),
-      label, input, this.go, el('kendali', 'WASD jalan · Shift lari · Mouse melihat · E ngobrol dan naik motor · M peta · Esc menu', 'p'),
-    )
-    this.screen.append(form)
-    root.append(this.screen)
-    this.started = new Promise((resolve) => {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault()
-        if (this.go.disabled) return
-        const name = cleanName(input.value)
-        localStorage.setItem(NAME_KEY, name)
-        input.blur()
-        this.screen.remove()
-        resolve(name)
-      })
-    })
-  }
-
-  ready() {
-    this.go.disabled = false
-    this.go.textContent = 'Mulai'
+    input.value = name
+    this.panel(intro, () => { erase(browserStorage()); finish(fresh(cleanName(input.value))) }, label, input, this.main('Mulai'))
   }
 }
+
+const WIPE = 'Hapus progres'
 
 export class PauseMenu {
   onClose?: () => void
   private screen = el('layar')
   private road: HTMLButtonElement
+  private wipe: HTMLButtonElement
 
   constructor(root: HTMLElement, quality: Quality, backToRoad: () => void) {
     const panel = el('panel'), row = el('baris')
@@ -67,10 +93,16 @@ export class PauseMenu {
       row.append(node)
     }
     this.road = button('Kembali ke jalan terdekat', () => { backToRoad(); this.close() })
+    this.wipe = button(WIPE, () => {
+      if (this.wipe.textContent === WIPE) { this.wipe.textContent = 'Yakin? Klik sekali lagi untuk menghapus'; return }
+      erase(browserStorage())
+      location.assign(location.pathname)
+    })
     panel.append(
       el('judul', 'Jeda', 'h1'), button('Lanjut', () => this.close()),
       this.road,
       el('isian', 'Grafis (halaman dimuat ulang)'), row,
+      this.wipe,
     )
     this.screen.append(panel)
     this.screen.hidden = true
@@ -80,6 +112,7 @@ export class PauseMenu {
   get open() { return !this.screen.hidden }
   show(canMove: boolean) {
     this.road.disabled = !canMove
+    this.wipe.textContent = WIPE
     this.screen.hidden = false
   }
   close() {
