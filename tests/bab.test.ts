@@ -163,3 +163,12 @@ test('naskah makan sah di setiap bab, di kedua warung, juga saat dompet kosong',
   expect(menu(99, 'warteg')).toBe(MAKAN[Math.max(...Object.keys(MAKAN).map(Number))].warteg)
   expect(menu(1, 'tanjakan')).toBe(MAKAN[1].tanjakan)
 })
+test('rombongan yang berangkat dari sebuah obrolan hanya berisi orang yang ikut obrolan itu', () => {
+  for (const { missions } of CHAPTERS) for (const { steps } of missions) steps.forEach((s, i) => {
+    if (s.kind !== 'pergi' || !s.ride) return
+    const fits = (o: (typeof steps)[number]) => !o.when || !s.when || (o.when.key === s.when.key && o.when.is === s.when.is)
+    const before = steps.slice(0, i).filter(fits).at(-1), next = steps.slice(i + 1).filter(fits).find((o) => o.kind === 'ngobrol')
+    if (before?.kind !== 'ngobrol' || next?.kind !== 'ngobrol') return
+    expect([before.who, ...before.with]).toEqual(expect.arrayContaining([next.who, ...next.with]))
+  })
+})

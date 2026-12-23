@@ -86,7 +86,7 @@ export const BAB4: Chapter = {
     {
       name: 'Pilih jalan', at: 'tult', time: 'siang',
       steps: [
-        { kind: 'ngobrol', who: 'zharif', at: 'tult', with: ['ario'], text: 'Temui Zharif dan Ario di depan TULT', script: tawaran },
+        { kind: 'ngobrol', who: 'zharif', at: 'tult', with: ['ario', 'fadhlan'], text: 'Temui Zharif, Ario, dan Fadhlan di depan TULT', script: tawaran },
         { kind: 'pindah', to: 'tult', time: 'sore', when: ASLAB },
         { kind: 'ngobrol', who: 'hendra', at: 'tult', with: ['zharif'], text: 'Dengar arahan Pak Hendra', script: arahan, when: ASLAB },
         { kind: 'pindah', to: 'tult', time: 'hujan', when: ASLAB },

@@ -125,7 +125,8 @@ export function createPlaces(g: Session) {
   const doorway = (): RoomId | 'keluar' | null => {
     if (g.seat || g.riding || g.active) return null
     if (g.here.room) return distance(g.mover.pos, g.here.room.door) < DOOR_DISTANCE ? 'keluar' : null
-    return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE) ?? null
+    // Kamar kos baru ditempati di semester 3; sebelum itu isinya membocorkan cerita.
+    return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE && (id !== 'kos' || g.story.semesters >= 2)) ?? null
   }
 
   return { free, lake, roomOf, shopOf, placeAt, meetingAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }

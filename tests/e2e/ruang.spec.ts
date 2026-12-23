@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { collectErrors, evaluate, roam, settled } from './helpers.ts'
+import { collectErrors, evaluate, resume, roam, settled } from './helpers.ts'
 
 type Mover = { pos: [number, number] }
 const away = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -52,3 +52,13 @@ for (const broken of [false, true]) {
     expect(errors.filter((e) => !(broken && /Failed to load resource|ERR_FAILED/.test(e)))).toEqual([])
   })
 }
+
+test('kamar kos belum bisa dimasuki sebelum pindahan di semester 3', async ({ page }) => {
+  await resume(page, 1, 1, { nilai: [3.4, 3.2] })
+  await evaluate(page, `__test.atDoor('kelas')`)
+  await expect(page.getByText('E - Masuk kelas')).toBeVisible()
+  await evaluate(page, `__test.atDoor('kos')`)
+  await expect(page.getByText('E - Masuk kelas')).toBeHidden()
+  await page.waitForTimeout(300)
+  await expect(page.getByText('E - Masuk kos')).toBeHidden()
+})
