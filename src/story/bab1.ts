@@ -5,7 +5,7 @@ import type { CastId, Chapter } from './story.ts'
 const ario: Script = {
   mulai: { who: 'Ario', text: 'Woi, telat! Barisannya udah bubar, tinggal aku yang masih berdiri di sini.', when: { key: 'telat', is: 'ya' }, next: 'sapa' },
   sapa: { who: 'Ario', text: 'Kamu maba juga kan? Mukamu muka orang nyasar soalnya.', next: 'kenalan' },
-  kenalan: { who: '{nama}', text: 'Kelihatan banget ya? Aku {nama}, anak Sistem Informasi.', next: 'sama' },
+  kenalan: { who: '{nama}', text: 'Kelihatan banget ya? Aku {nama}, anak Sistem Informasi.', tanpa: 'Kelihatan banget ya? Aku anak Sistem Informasi.', next: 'sama' },
   sama: { who: 'Ario', text: 'Lah, sama dong! Aku Ario. Fix, {nama}, mulai sekarang kita satu tim.', next: 'danau' },
   danau: {
     who: 'Ario', text: 'Tahu nggak, danau ini namanya Danau Galau. Baru hari pertama PKKMB, masa udah galau?',
@@ -19,7 +19,7 @@ const ario: Script = {
 }
 
 const kelompok: Script = {
-  mulai: { who: 'Ario', text: 'Nah, ini kelompok tujuh! Semua, ini {nama}. {nama}, ini semua.', next: 'danis' },
+  mulai: { who: 'Ario', text: 'Nah, ini kelompok tujuh! Semua, ini {nama}. {nama}, ini semua.', tanpa: 'Nah, ini kelompok tujuh! Semua, kenalin, ini temanku. Dan ini semuanya.', next: 'danis' },
   danis: { who: 'Danis', text: 'Danis. Ini acaranya sampai jam berapa? Aku udah lapar dari tadi.', next: 'zharif' },
   zharif: { who: 'Zharif', text: 'Zharif. Makan siang jam dua belas, masih dua jam dua belas menit lagi. Jadwalnya udah kucatat.', next: 'alifio' },
   alifio: { who: 'Alifio', text: 'Aku Alifio. Lagi bikin logo kelompok nih. Angka tujuh, tapi ada mukanya.', next: 'fadhlan' },

@@ -109,6 +109,7 @@ async function start() {
   const onRoad = (p: P2, margin: number) => narrow.blocked(p, 1 + margin) || wide.blocked(p, 3 + margin)
   const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
   const signs = buildingSigns(map), lampsAt = lampSpots(map)
+  const plots = new Collider(shops.map((s) => s.plot))
   const furniture = new Collider([...signs.map((s) => post(s.pos, 0.15)), ...lampsAt.map((p) => post(p, 0.12))])
   const meeting = (p: P2) => [START, BANGKU.pos].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 8)
   const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9) || furniture.blocked(p, 3)
@@ -185,7 +186,7 @@ async function start() {
   }
   const play = startScreen && await createPlay({
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
-    free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
+    free: (p, radius) => collider.nearestFree(p, radius), paved: (p) => onRoad(p, 0) || plots.blocked(p, 0), furnished: () => street.furnished,
     time: () => time, setTime, prepare: () => view.prepare(), preloadSky: (t) => void sky.preload(t), add: (o) => addToWorld(o, scene),
     snapshot() {
       // Gambar harus dibaca di tugas yang sama dengan saat digambar.

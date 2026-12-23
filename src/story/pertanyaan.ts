@@ -1,4 +1,4 @@
-import type { Pertanyaan } from '../games/kuis.ts'
+import { DIAM, type Kuis, type Pertanyaan } from '../games/kuis.ts'
 import { check, type Condition } from './dialogue.ts'
 import type { CastId } from './story.ts'
 
@@ -9,6 +9,12 @@ export const REAKSI: Partial<Record<CastId, [string, string, string]>> = {
   ratna: ['Nah, itu yang ingin saya dengar.', 'Hmm. Coba dipikirkan lagi nanti, ya.', 'Tidak apa-apa. Kita lanjut dulu.'],
   hendra: ['Tepat. Singkat, saya suka.', 'Berani. Tapi bukan itu.', 'Waktunya habis. Tenang, tarik napas.'],
   surya: ['Persis. Kamu memang mengerjakannya sendiri.', 'Kurang pas, tapi saya paham arahnya.', 'Diam juga jawaban. Bukan yang ini, sih.'],
+}
+
+/** Yang dikatakan penanya setelah jawabannya masuk. */
+export const reaksi = ({ daftar, nomor, jawab }: Kuis): string => {
+  const { who, benar } = daftar[nomor]
+  return REAKSI[who]?.[jawab === DIAM ? 2 : jawab === benar ? 0 : 1] ?? ''
 }
 
 /** Aplikasi buatan pemain, Alifio, dan Zharif. Semua jawabannya muncul di percakapan malam sebelumnya atau masuk akal. */

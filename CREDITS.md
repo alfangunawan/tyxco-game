@@ -8,6 +8,13 @@
 | Langit `kloofendal_48d_partly_cloudy_puresky`, `belfast_sunset_puresky`, `qwantani_moonrise_puresky`, `overcast_soil_puresky` | Poly Haven | CC0 |
 | Rumput `grass_medium_01` | Poly Haven | CC0 |
 | Model `street_lamp_01`, `painted_wooden_bench`, `wooden_table_02`, `SchoolDesk_01`, `SchoolChair_01`, `plastic_monobloc_chair_01`, `ceiling_fan`, `cardboard_box_01` | Poly Haven | CC0 |
+| Hujan (`Rain OGG`) | OpenGameArt, opengameart.org/content/rain-loopable | CC0 |
+| Jangkrik (`crickets_1`) | opengameart.org/content/crickets-ambient-noise-loopable | CC0 |
+| Langkah kaki (Fantozzi's Footsteps) | opengameart.org/content/fantozzis-footsteps-grasssand-stone | CC0 |
+| Bunyi tombol dan HP (Interface Sounds, Kenney) | opengameart.org/content/interface-sounds | CC0 |
+| Motor (0281), gas motor (0603), tepuk tangan (0019), sorakan (0236), suara warung (3376), suara orang ramai (3515), burung (3575) | BigSoundBank, bigsoundbank.com | CC0 |
+| Suara tokoh | Dibuat dengan Google Gemini TTS (`gemini-3.8-flash-tts`); bukan rekaman orang | Keluaran sendiri |
+| Musik `santai`, `malam`, `wisuda`, `kredit` | Dibuat dengan Google Lyria (`lyria-3.5`) | Keluaran sendiri |
 | Generator pohon `@dgreenheck/ez-tree` | github.com/dgreenheck/ez-tree | MIT |
 | Three.js | threejs.org | MIT |
 | N8AO | github.com/N8python/n8ao | CC0 |

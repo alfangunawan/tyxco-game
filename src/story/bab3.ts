@@ -49,8 +49,8 @@ const kos: Script = {
 const daftar: Script = {
   mulai: { who: 'Ario', text: 'Formulirnya kuisi pakai huruf besar semua, biar kelihatan semangat.', next: 'musik' },
   musik: { who: 'Zharif', text: 'Di kolom keahlian kamu nulis "keras", Yo. Itu bukan keahlian.', next: 'desain' },
-  desain: { who: 'Ario', text: '{nama} sekelompok sama aku. Latihan perdana Jumat malam, bawa penutup telinga.', when: { key: 'ukm', is: 'musik' }, laugh: true, next: 'poster' },
-  poster: { who: 'Alifio', text: '{nama} masuk desain bareng aku. Tugas pertamanya bikin poster buat UKM musik.', when: { key: 'ukm', is: 'desain' }, laugh: true, next: 'danis' },
+  desain: { who: 'Ario', text: '{nama} sekelompok sama aku. Latihan perdana Jumat malam, bawa penutup telinga.', tanpa: 'Kamu sekelompok sama aku. Latihan perdana Jumat malam, bawa penutup telinga.', when: { key: 'ukm', is: 'musik' }, laugh: true, next: 'poster' },
+  poster: { who: 'Alifio', text: '{nama} masuk desain bareng aku. Tugas pertamanya bikin poster buat UKM musik.', tanpa: 'Kamu masuk desain bareng aku. Tugas pertamanya bikin poster buat UKM musik.', when: { key: 'ukm', is: 'desain' }, laugh: true, next: 'danis' },
   danis: { who: 'Danis', text: 'Aku daftar UKM kuliner. Ternyata nggak ada. Jadi aku daftar yang konsumsinya paling enak.', next: 'pulang' },
   pulang: { who: 'Fadhlan', text: 'Sekarang kalau ditanya pulang ke mana, jawabnya kos.', next: 'foto' },
   foto: { who: 'Ario', text: 'Berarti resmi jadi anak kos. Foto dulu, mumpung kaus kakinya masih bersih!' },

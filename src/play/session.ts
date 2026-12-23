@@ -41,6 +41,8 @@ export interface World {
   buildings: Collider
   /** Titik terdekat yang bebas dari gedung dan air. */
   free(p: P2, radius: number): P2
+  /** Aspal, paving, atau lantai warung. */
+  paved(p: P2): boolean
   furnished(): boolean
   time(): TimeOfDay
   setTime(t: TimeOfDay, seconds?: number): Promise<void>

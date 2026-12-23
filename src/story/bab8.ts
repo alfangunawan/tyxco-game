@@ -8,7 +8,7 @@ const latihan: Script = {
   mulai: { who: 'Zharif', text: 'Sidang coba-coba dimulai. Aku penguji satu: datanya dari mana, dan kenapa saya harus percaya?', next: 'sampul' },
   sampul: { who: 'Alifio', text: 'Penguji dua. Kenapa sampulnya bagus sekali?', laugh: true, next: 'bukan' },
   bukan: { who: '{nama}', text: 'Itu kamu yang bikin, Fi. Penguji tiga?', next: 'menu' },
-  menu: { who: 'Danis', text: 'Saudara {nama}. Nasi ayam atau nasi telur?', next: 'serius' },
+  menu: { who: 'Danis', text: 'Saudara {nama}. Nasi ayam atau nasi telur?', tanpa: 'Saudara mahasiswa. Nasi ayam atau nasi telur?', next: 'serius' },
   serius: { who: '{nama}', text: 'Dari tadi penguji tiga nanyanya menu terus.', next: 'pendalaman' },
   pendalaman: { who: 'Danis', text: 'Namanya pendalaman materi.', laugh: true, next: 'tanya' },
   tanya: {

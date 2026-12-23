@@ -1,5 +1,5 @@
-import { batas, DIAM, JEDA, type Kuis } from '../games/kuis.ts'
-import { REAKSI, SAPAAN } from '../story/pertanyaan.ts'
+import { batas, JEDA, type Kuis } from '../games/kuis.ts'
+import { reaksi, SAPAAN } from '../story/pertanyaan.ts'
 import { el } from './hud.ts'
 
 export interface Kata { nama: string; bantuan: string; judul(benar: number, semua: number): string; kalimat(benar: number, semua: number): string }
@@ -59,7 +59,7 @@ export class KuisScreen {
       if (k.bantuan) foot.append(this.button(`5 - ${this.kata.bantuan}`, () => this.onBantuan?.()))
       return [head, el('ucapan', soal.text), track, answers, ...(k.bantuan ? [foot] : [])]
     }
-    const reaction = el('ucapan', REAKSI[soal.who]?.[k.jawab === DIAM ? 2 : k.jawab === soal.benar ? 0 : 1] ?? '')
+    const reaction = el('ucapan', reaksi(k))
     reaction.setAttribute('role', 'status')
     foot.append(this.button('Enter - Lanjut', () => this.onLanjut?.()))
     return [head, reaction, track, answers, foot]

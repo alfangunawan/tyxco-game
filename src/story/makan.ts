@@ -21,10 +21,10 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
     },
     tanjakan: {
       with: [], script: {
-        mulai: { who: 'Penjual', text: 'Ngos-ngosan, Mas? Semua yang ke sini pertama kali juga begitu.', next: 'pesan' },
+        mulai: { who: 'Bapak penjual', text: 'Ngos-ngosan, Mas? Semua yang ke sini pertama kali juga begitu.', next: 'pesan' },
         pesan: { who: '{nama}', text: 'Tanjakannya lumayan, Pak. Nasi ayam sama es teh, ya.', next: 'utang' },
-        utang: { who: 'Penjual', text: 'Uangnya kurang? Santai, bayar kalau ke sini lagi.', when: kosong, next: 'akhir' },
-        akhir: { who: 'Penjual', text: 'Siap. Es tehnya saya duluin.' },
+        utang: { who: 'Bapak penjual', text: 'Uangnya kurang? Santai, bayar kalau ke sini lagi.', when: kosong, next: 'akhir' },
+        akhir: { who: 'Bapak penjual', text: 'Siap. Es tehnya saya duluin.' },
       },
     },
   },
@@ -111,10 +111,10 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
     },
     tanjakan: {
       with: [], script: {
-        mulai: { who: 'Penjual', text: 'Sendirian, Mas? Biasanya sebelum duduk aja sudah berisik.', next: 'pesan' },
+        mulai: { who: 'Bapak penjual', text: 'Sendirian, Mas? Biasanya sebelum duduk aja sudah berisik.', next: 'pesan' },
         pesan: { who: '{nama}', text: 'Lagi pada sibuk, Pak. Nasi ayam satu, ya.', next: 'utang' },
-        utang: { who: 'Penjual', text: 'Uangnya kurang? Bayar kapan-kapan aja, sekalian bawa yang lain.', when: kosong, next: 'akhir' },
-        akhir: { who: 'Penjual', text: 'Siap. Kursinya yang lima saya biarin di situ, siapa tahu nyusul.' },
+        utang: { who: 'Bapak penjual', text: 'Uangnya kurang? Bayar kapan-kapan aja, sekalian bawa yang lain.', when: kosong, next: 'akhir' },
+        akhir: { who: 'Bapak penjual', text: 'Siap. Kursinya yang lima saya biarin di situ, siapa tahu nyusul.' },
       },
     },
   },

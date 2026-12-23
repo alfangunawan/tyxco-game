@@ -1,5 +1,6 @@
 import { QUALITIES, saveQuality, type Quality } from '../core/quality.ts'
 import { browserStorage } from '../core/storage.ts'
+import { JALUR, type Jalur, type Volume } from '../core/volume.ts'
 import { erase, fresh, type Save } from '../story/save.ts'
 import { labelOf, type Chapter } from '../story/story.ts'
 import { el } from './hud.ts'
@@ -79,15 +80,24 @@ export class StartScreen {
 }
 
 const WIPE = 'Hapus progres'
+const JUDUL: Record<Jalur, string> = { musik: 'Musik', suara: 'Suara tokoh', efek: 'Suara sekitar' }
 
 export class PauseMenu {
   onClose?: () => void
+  onVolume?: (jalur: Jalur, level: number) => void
   private screen = el('layar')
   private road: HTMLButtonElement
   private wipe: HTMLButtonElement
 
-  constructor(root: HTMLElement, quality: Quality, backToRoad: () => void) {
-    const panel = el('panel'), row = el('baris')
+  constructor(root: HTMLElement, quality: Quality, volume: Volume, backToRoad: () => void) {
+    const panel = el('panel'), row = el('baris'), sliders = el('penggeser')
+    for (const j of JALUR) {
+      const label = el('isian', JUDUL[j], 'label') as HTMLLabelElement, slider = el('geser', '', 'input') as HTMLInputElement
+      Object.assign(slider, { id: `volume-${j}`, type: 'range', min: '0', max: '100', step: '5', value: `${volume[j]}` })
+      label.htmlFor = slider.id
+      slider.addEventListener('input', () => this.onVolume?.(j, slider.valueAsNumber))
+      sliders.append(label, slider)
+    }
     for (const q of QUALITIES) {
       const node = button(q[0].toUpperCase() + q.slice(1), () => { saveQuality(q); location.assign(location.pathname) })
       node.setAttribute('aria-pressed', String(q === quality))
@@ -101,7 +111,7 @@ export class PauseMenu {
     })
     panel.append(
       el('judul', 'Jeda', 'h1'), button('Lanjut', () => this.close()),
-      this.road,
+      this.road, sliders,
       el('isian', 'Grafis (halaman dimuat ulang)'), row,
       this.wipe,
     )

@@ -11,12 +11,14 @@ import type { TimeOfDay } from '../world/sky.ts'
 import type { createAntar } from './antar.ts'
 import type { createKuis } from './kuis.ts'
 import type { createBarisan } from './barisan.ts'
+import type { Mixer } from '../audio/mixer.ts'
 import type { Places, RoomId } from './places.ts'
 import type { Session } from './session.ts'
 import type { Staging } from './staging.ts'
 import type { createSusun } from './susun.ts'
 
 interface Parts {
+  mixer: Mixer
   places: Places
   staging: Staging
   barisan: ReturnType<typeof createBarisan>
@@ -28,7 +30,7 @@ interface Parts {
 }
 
 /** Jalan pintas untuk tes dan foto, hanya di mode dev. */
-export function exposeForTests(g: Session, { places, staging, barisan: line, susun, antar, kuis, update, enter }: Parts) {
+export function exposeForTests(g: Session, { mixer, places, staging, barisan: line, susun, antar, kuis, update, enter }: Parts) {
   const antaran = () => Object.values(antar).find((a) => a.state)
   const { world, outside, cast, follow } = g, { put, free, placeAt, shopOf } = places, { shops, ground } = world
   Object.assign(window, {
@@ -130,6 +132,9 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, sus
       mood: (id: CastId, gesture: 'laugh' | 'clap' | 'cheer') => cast.mood.set(id, gesture),
       laugh: (id: CastId) => cast.mood.set(id, 'laugh'),
       name: () => g.name,
+      sound: () => mixer.state,
+      /** Baris naskah mentah yang sedang tampil. */
+      raw: () => g.talk?.raw ?? null,
       status: () => g.story.status,
       effect: (e: Effect) => g.story.apply(e),
     },

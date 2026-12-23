@@ -1,6 +1,7 @@
 export interface InputState { x: number; z: number; run: boolean }
 
 const isTyping = (e: Event) => typeof HTMLElement !== 'undefined' && e.target instanceof HTMLInputElement
+const onSlider = (e: Event) => isTyping(e) && (e.target as HTMLInputElement).type === 'range'
 const onButton = (e: Event) => typeof HTMLElement !== 'undefined' && e.target instanceof HTMLButtonElement
 
 export class Input {
@@ -15,8 +16,9 @@ export class Input {
 
   constructor(target: EventTarget) {
     target.addEventListener('keydown', (event) => {
-      if (isTyping(event)) return
       const e = event as KeyboardEvent
+      // Penggeser memakai panahnya sendiri, tetapi Esc tetap menutup menunya.
+      if (isTyping(e) && !(onSlider(e) && e.code === 'Escape')) return
       // macOS tidak mengirim keyup untuk tombol yang dilepas saat Cmd ditahan.
       if (e.metaKey || e.code.startsWith('Meta')) return this.held.clear()
       if (!e.repeat) {

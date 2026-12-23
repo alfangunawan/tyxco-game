@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { coret, detik, hasilPresentasi, hasilSidang, jawab, lanjut, mulai, type Kuis, type Pertanyaan } from '../games/kuis.ts'
-import { pilihPertanyaan, PRESENTASI, SIDANG } from '../story/pertanyaan.ts'
+import { pilihPertanyaan, PRESENTASI, reaksi, SIDANG } from '../story/pertanyaan.ts'
 import { KuisScreen, type Kata } from '../ui/kuis.ts'
 import { best, type GameContext, type MiniGame } from './minigame.ts'
 import { paused } from './session.ts'
@@ -55,11 +55,14 @@ export const UJIAN: Tugas = {
 const LOOK = 3.5
 
 /** Tanya jawab di ruang sidang TULT: presentasi lomba dan sidang. */
-export function createKuis({ g, places, change, done }: GameContext, tugas: Tugas) {
+export function createKuis({ g, places, voice, change, done }: GameContext, tugas: Tugas) {
   const { cast } = g, screen = new KuisScreen(g.world.ui, tugas.kata)
   let game: Kuis | null = null, top: ReturnType<Tugas['hasil']> | null = null, passed = 0
   const show = (k: Kuis | null) => {
     if (k && k.nomor !== game?.nomor) { passed = 0; g.here.room?.slide?.(tugas.layar(k.nomor)) }
+    if (!k || k.selesai) voice.stop()
+    else if (k.nomor !== game?.nomor) voice.say(k.daftar[k.nomor], g.name)
+    else if (k.jawab !== null && game.jawab === null) voice.say({ who: k.daftar[k.nomor].who, text: reaksi(k) }, g.name)
     game = k
     screen.show(k)
   }

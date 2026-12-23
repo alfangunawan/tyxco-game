@@ -1,5 +1,10 @@
 import * as THREE from 'three'
+import { latar } from './audio/ambience.ts'
+import { createMixer, createSampler } from './audio/mixer.ts'
+import { createMotion } from './audio/motion.ts'
+import { createVoice } from './audio/voice.ts'
 import { browserStorage, storageLasts } from './core/storage.ts'
+import { savedVolume, saveVolume } from './core/volume.ts'
 import { BANGKU, DOORS } from './map/places.ts'
 import { createRouter, routeLength } from './map/route.ts'
 import type { P2 } from './map/types.ts'
@@ -76,6 +81,7 @@ export async function createPlay(world: World): Promise<Play> {
   const { input, follow, minimap, cast } = g
   const places = createPlaces(g), staging = createStaging(g, places)
   const { put, placeAt, roomOf, shopOf } = places, { members, stage } = staging
+  const volume = savedVolume(), mixer = createMixer(volume), sampler = createSampler(), voice = createVoice(mixer), motion = createMotion(mixer)
   motor.update(g.bike, 0)
   world.add(player.object)
   world.add(motor.object)
@@ -96,7 +102,7 @@ export async function createPlay(world: World): Promise<Play> {
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
   const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
 
-  g.menu = new PauseMenu(ui, quality, () => {
+  g.menu = new PauseMenu(ui, quality, volume, () => {
     const { here, riding } = g, from = riding ? g.bike.pos : g.mover.pos
     const pos = here.room ? here.room.spawn.pos : (riding ? g.rideWalls : here.walls).nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
     if (riding) g.bike = { ...g.bike, pos, speed: 0 }
@@ -135,6 +141,9 @@ export async function createPlay(world: World): Promise<Play> {
     const line = g.talk?.current ?? null
     if (onPhone) phone.show(line, contact)
     else hud.showLine(line)
+    if (line && !onPhone) { voice.say(g.talk!.raw!, g.name); voice.ahead(g.talk!, g.name) } else voice.stop()
+    if (line && !line.self && onPhone) mixer.once('pesan', 0.5)
+    if (line?.cheer) mixer.once('sorak', 0.5)
     const speaker = line && !line.self ? [...FRIENDS, ...LECTURERS, 'rektor' as const].find((id) => line.who.toLowerCase().split(' ').at(-1) === id) ?? null : null
     cast.speaker = speaker
     const others = members().filter((id) => id !== speaker)
@@ -149,6 +158,7 @@ export async function createPlay(world: World): Promise<Play> {
   const advance = () => { if (!g.menu.open) { g.talk?.advance(); refresh() } }
   const choose = (i: number) => { if (!g.talk || g.menu.open) return
     const picked = g.talk.current?.choices?.[i]
+    if (picked) mixer.once('klik', 0.4)
     if (onPhone && picked) phone.reply(picked.text)
     g.talk.choose(i)
     refresh()
@@ -177,7 +187,7 @@ export async function createPlay(world: World): Promise<Play> {
   // --- Mini-game ---
 
   const context: GameContext = {
-    g, places, converse, change: travel, parkMotor: () => bringMotor(true),
+    g, places, mixer, voice, converse, change: travel, parkMotor: () => bringMotor(true),
     done({ effect, remember }) {
       g.active = null
       for (const [key, value] of Object.entries(remember)) g.story.remember(key, value)
@@ -257,6 +267,7 @@ export async function createPlay(world: World): Promise<Play> {
       g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
+    mixer.once('jepret')
     const jpeg = world.snapshot(), label = labelOf(g.story.chapter!).toLowerCase()
     kept(addPhoto(g.story.semesters, jpeg, browserStorage()))
     document.exitPointerLock()
@@ -327,7 +338,8 @@ export async function createPlay(world: World): Promise<Play> {
     if (document.pointerLockElement) hud.askClick(false)
     else if (idle(g)) showMenu()
   })
-  g.menu.onClose = () => { if (!g.talk && !g.active?.modal) lock() }
+  g.menu.onVolume = (jalur, level) => { volume[jalur] = level; saveVolume(volume); mixer.volume(volume); void sampler.play(jalur, level, voice.sample()) }
+  g.menu.onClose = () => { sampler.stop(); if (!g.talk && !g.active?.modal) lock() }
   hud.onAdvance = advance
   hud.onChoice = choose
   phone.onAdvance = advance
@@ -343,7 +355,11 @@ export async function createPlay(world: World): Promise<Play> {
   }
   input.onMap = toggleMap
   // Pindah tab atau aplikasi saat kursor tidak terkunci tidak memunculkan menu, jadi motor dan mini-game dihentikan di sini.
+  let away = false
+  window.addEventListener('focus', () => { away = false })
   window.addEventListener('blur', () => {
+    away = true
+    mixer.pause(true)
     g.bike = { ...g.bike, speed: 0 }
     if (g.playing && !paused(g) && !g.talk && g.active?.running) showMenu()
   })
@@ -355,9 +371,13 @@ export async function createPlay(world: World): Promise<Play> {
   void startScreen.started.then((chosen) => {
     g.name = chosen.nama
     g.story = new Story(CHAPTERS, chosen)
-    g.story.onMission = save
+    g.story.onMission = () => { save(); score() }
     save()
     g.playing = true
+    // Browser baru mengizinkan suara setelah pemain menekan tombol mulai.
+    mixer.start()
+    void voice.load()
+    score()
     lock()
     if (g.story.chapter) void openChapter()
     else void hold(g, async () => { await cast.load(FRIENDS); g.route ??= createRouter(map) })
@@ -365,6 +385,13 @@ export async function createPlay(world: World): Promise<Play> {
 
   // --- Setiap frame ---
 
+  /** Lagu diputar sekali di awal setiap misi, lalu tinggal suara sekitar. */
+  const score = () => mixer.music(['malam', 'hujan'].includes(g.story.mission?.time ?? world.time()) ? 'malam' : 'santai')
+  const listen = () => {
+    mixer.pause(away || g.menu.open)
+    motion.engine(g.riding ? g.bike.speed : null)
+    if (g.playing) mixer.loop(latar({ time: world.time(), room: g.room, shop: Math.min(...shops.map((s) => distance(g.mover.pos, s.inside))), crowd: 0, applause: 0 }))
+  }
   let guide: { goal: P2; from: P2; path: P2[] } | null = null
   /** Tujuan sekarang di peta, beserta rute yang dihitung ulang setelah pemain cukup jauh berpindah. */
   const showGoal = () => {
@@ -382,11 +409,12 @@ export async function createPlay(world: World): Promise<Play> {
     return left > ARRIVED ? `${Math.round(left / 10) * 10} m lagi` : ''
   }
   const walk = (dt: number) => {
-    const { here, seat } = g
+    const { here, seat } = g, { pos } = g.mover
     g.mover = step(g.mover, mode(g) === 'jalan' ? input.state() : STILL, follow.yaw, dt, here.walls, g.story.status.energi <= 0)
     if (g.mover.speed > WALK_SPEED + 0.5) ran += g.mover.speed * dt
     if (ran >= METERS_PER_ENERGY) { ran -= METERS_PER_ENERGY; g.story.apply({ energi: -1 }) }
     if (seat || g.shot) return
+    motion.step(distance(pos, g.mover.pos), g.mover.speed > WALK_SPEED + 0.5, () => ({ room: !!g.room, paved: world.paved(g.mover.pos) }))
     // Motor yang parkir dan orang lain mendorong pemain ke samping, bukan ditembus.
     for (const [x, z] of [...(motor.object.visible ? [g.bike.pos] : []), ...cast.standing(), ...(g.active?.solids?.() ?? [])]) {
       const dx = g.mover.pos[0] - x, dz = g.mover.pos[1] - z, away = Math.hypot(dx, dz)
@@ -428,6 +456,7 @@ export async function createPlay(world: World): Promise<Play> {
     if (!g.riding) showPlayer(dt)
     for (const o of g.here.room?.moving ?? []) o.rotation.y += dt * 9
     staging.catchUp()
+    listen()
     const { shot, seat, room, playing } = g
     const host = s?.kind === 'ngobrol' && !g.talk ? cast.where(s.who) : null
     cast.update(dt, shot ? [shot.eye.x, shot.eye.z] : g.mover.pos, host && distance(host, g.mover.pos) < WAVE_DISTANCE ? (s as { who: CastId }).who : null)
@@ -451,6 +480,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { mixer, places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

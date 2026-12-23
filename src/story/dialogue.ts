@@ -13,6 +13,8 @@ export interface Context { relasi: number; memory: Record<string, string> }
 
 export class Dialogue {
   current: Line | null = null
+  /** Baris yang sama sebelum nama diisi. */
+  raw: Line | null = null
   onEffect?: (e: Effect) => void
   onRemember?: (key: string, value: string) => void
   private script: Script
@@ -24,6 +26,12 @@ export class Dialogue {
     this.vars = vars
     this.context = { relasi: context.relasi, memory: { ...context.memory } }
     this.go(start)
+  }
+
+  /** Baris yang mungkin menyusul, tanpa memeriksa syaratnya. */
+  ahead(): Line[] {
+    const { next, choices = [] } = this.raw ?? {}
+    return [next, ...choices.map((c) => c.next)].flatMap((key) => (key && this.script[key]) || [])
   }
 
   advance() {
@@ -49,6 +57,7 @@ export class Dialogue {
   private go(key: string | undefined) {
     let line = key === undefined ? undefined : this.script[key]
     while (line && !this.holds(line.when)) line = line.next === undefined ? undefined : this.script[line.next]
+    this.raw = line ?? null
     const fill = (text: string) => text.replaceAll('{nama}', () => this.vars.nama)
     this.current = line
       ? { ...line, self: line.who === '{nama}', who: fill(line.who), text: fill(line.text), choices: line.choices?.map((c) => ({ ...c, text: fill(c.text) })) }

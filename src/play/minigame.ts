@@ -1,3 +1,5 @@
+import type { Mixer } from '../audio/mixer.ts'
+import type { Voice } from '../audio/voice.ts'
 import type { P2 } from '../map/types.ts'
 import type { Script } from '../story/dialogue.ts'
 import type { Effect } from '../story/status.ts'
@@ -43,6 +45,8 @@ export interface TalkOptions {
 export interface GameContext {
   g: Session
   places: Places
+  mixer: Mixer
+  voice: Voice
   change(work: () => Promise<void> | void): Promise<void>
   /** Memarkir motor di jalan terdekat dari pemain, sejauh apa pun motornya sekarang. */
   parkMotor(): void

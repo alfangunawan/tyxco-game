@@ -23,7 +23,7 @@ const tawaran: Script = {
 
 const arahan: Script = {
   mulai: { who: 'Pak Hendra', text: 'Jadi ini asisten barunya. Siapa namanya?', next: 'nama' },
-  nama: { who: '{nama}', text: '{nama}, Pak.', next: 'aturan' },
+  nama: { who: '{nama}', text: '{nama}, Pak.', tanpa: 'Saya, Pak.', next: 'aturan' },
   aturan: { who: 'Pak Hendra', text: 'Aturannya tiga. Datang sebelum praktikan, pulang setelah praktikan, dan jangan menjawab "coba di-restart".', next: 'restart' },
   restart: { who: 'Zharif', text: 'Kalau solusinya memang restart, Pak?', next: 'diam' },
   diam: { who: 'Pak Hendra', text: 'Ya di-restart. Tapi diam-diam.', laugh: true, next: 'besok' },
@@ -73,7 +73,7 @@ const teduh: Script = {
   telat: { who: 'Zharif', text: 'Telat dikit. Tenang, dosennya lebih telat. Yang tepat waktu cuma daftar hadirnya.', when: { key: 'kelas', is: 'telat' }, next: 'gorengan' },
   gorengan: { who: 'Danis', text: 'Gorengan enam, orangnya enam. Tumben pas. Soalnya tadi delapan.', laugh: true, next: 'lab' },
   lab: { who: 'Zharif', text: 'Asisten baru kita lulus rapat pertama. Lab-nya juga belum ada yang berasap.', when: ASLAB, next: 'acara' },
-  acara: { who: 'Ario', text: '(berbisik) {nama} tadi bacain susunan acaranya mantap. Soalnya masih punya suara.', when: PANITIA, next: 'jarang' },
+  acara: { who: 'Ario', text: '(berbisik) {nama} tadi bacain susunan acaranya mantap. Soalnya masih punya suara.', tanpa: '(berbisik) Tadi bacain susunan acaranya mantap. Soalnya kamu masih punya suara.', when: PANITIA, next: 'jarang' },
   jarang: { who: 'Alifio', text: 'Sadar nggak, jadwal kita sekarang beda semua. Seminggu ini baru sekali berenam.', next: 'hujan' },
   hujan: { who: 'Fadhlan', text: 'Makanya hujannya nggak usah buru-buru reda.', next: 'reda' },
   reda: { who: 'Danis', text: 'Lah, malah reda.', laugh: true, next: 'foto' },
