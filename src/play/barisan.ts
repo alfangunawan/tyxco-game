@@ -48,7 +48,7 @@ export function createBarisan({ g, places, change, converse, done }: GameContext
     converse(tertinggal, () => {
       if (again) return void start()
       done({ effect: {}, remember: { telat: 'ya' } })
-    }, {}, () => { again = true })
+    }, { memory: {}, remember: () => { again = true } })
   }
 
   return {

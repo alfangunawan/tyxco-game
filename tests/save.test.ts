@@ -1,4 +1,7 @@
 import { addPhoto, erase, fresh, load, photos, store } from '../src/story/save.ts'
+import { BAB1 } from '../src/story/bab1.ts'
+import { BAB2 } from '../src/story/bab2.ts'
+import { Story, type Chapter } from '../src/story/story.ts'
 import { memoryStorage, throwingStorage } from './memory.ts'
 
 const SHAPE = [{ missions: [1, 2] }, { missions: [1, 2] }]
@@ -36,4 +39,11 @@ test('potret per bab, dan hapus progres membuang semuanya kecuali setelan', () =
   expect(load(s, SHAPE)).toBeNull()
   expect(photos(s)).toEqual({})
   expect(s.getItem('grafis')).toBe('rendah')
+})
+test('simpanan tahap 3 yang tamat berlanjut ke bab berikutnya', () => {
+  const TIGA: Chapter = { title: 'Tiga', semester: 3, start: { semester: 3.2, uang: 500 }, missions: [{ name: 'a', at: 'kamar', time: 'siang', steps: [{ kind: 'pergi', to: 'kos', text: 'x' }] }] }
+  const lama = { versi: 1, nama: 'Budi', bab: 2, misi: 0, status: { nilai: [3.4, 3.95], energi: 60, uang: 985, relasi: 53 }, pilihan: { kuis: 'makan' } }
+  const all = [BAB1, BAB2, TIGA], saved = load(memoryStorage({ simpanan: JSON.stringify(lama) }), all)
+  expect(saved).toEqual(lama)
+  expect(new Story(all, saved as typeof base)).toMatchObject({ chapter: TIGA, status: { uang: 1485, nilai: [3.4, 3.95, 3.2] }, memory: { kuis: 'makan' } })
 })

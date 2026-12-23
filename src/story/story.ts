@@ -1,22 +1,27 @@
 import type { TimeOfDay } from '../world/sky.ts'
-import type { Script } from './dialogue.ts'
+import { check, type Condition, type Script } from './dialogue.ts'
 import type { Save } from './save.ts'
 import { apply, type Effect, type Status } from './status.ts'
 
-export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan'
-export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan'
+export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'rektorat' | 'btp' | 'sidang'
+export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
 export type GameId = 'barisan' | 'praktikum'
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
-export type Step =
+/** Motor pemain dipakai mulai semester 3. */
+export const motorOpen = (semester: number) => semester >= 3
+/** Langkah yang syarat `when`-nya tidak terpenuhi saat tiba gilirannya dilewati. */
+export type Step = { when?: Condition } & (
   /** `ride`: teks tombol untuk ikut rombongan lewat transisi singkat. */
   | { kind: 'pergi'; to: PlaceId; text: string; ride?: string }
   | { kind: 'ambil'; at: PlaceId; text: string }
   /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. */
   | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
+  /** Percakapan di HP, di mana pun pemain berada. */
+  | { kind: 'pesan'; text: string; script: Script }
   | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
-  | { kind: 'potret'; at: PlaceId }
+  | { kind: 'potret'; at: PlaceId })
 /** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab. */
 export interface Mission { name: string; at: PlaceId; time: TimeOfDay; steps: Step[]; effect?: Effect }
 /** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */
@@ -33,6 +38,7 @@ export class Story {
   private index = 0
 
   constructor(chapters: Chapter[], save: Save) {
+    for (const m of chapters.flatMap((c) => c.missions)) if (m.steps.every((s) => s.when)) throw new Error(`misi "${m.name}" bisa tanpa langkah`)
     this.chapters = chapters
     this.save = structuredClone(save)
     this.status = this.save.status
@@ -49,10 +55,12 @@ export class Story {
 
   apply(effect: Effect) { this.status = apply(this.status, effect) }
   remember(key: string, value: string) { this.memory[key] = value }
+  private holds(s: Step): boolean { return !s.when || check(s.when, this.status.relasi, this.memory) }
+  private skip() { while (this.step && !this.holds(this.step)) this.index++ }
 
   /** Percakapan berikutnya di misi ini, supaya temannya sudah menunggu di sana. */
   get scene(): Extract<Step, { kind: 'ngobrol' }> | null {
-    return this.mission?.steps.slice(this.index).find((s) => s.kind === 'ngobrol') ?? null
+    return this.mission?.steps.slice(this.index).find((s) => s.kind === 'ngobrol' && this.holds(s)) as Extract<Step, { kind: 'ngobrol' }> ?? null
   }
 
   /** Menyelesaikan langkah sekarang. */
@@ -60,7 +68,9 @@ export class Story {
     const { mission, chapter } = this
     if (!mission || !chapter) return
     if (result) this.apply(result)
-    if (++this.index < mission.steps.length) return
+    this.index++
+    this.skip()
+    if (this.step) return
     if (mission.effect) this.apply(mission.effect)
     const last = this.save.misi + 1 >= chapter.missions.length
     this.index = 0
@@ -77,5 +87,6 @@ export class Story {
   /** Simpanan dicatat sebelum bekal bab diberikan, jadi memuat ulang memberikannya tepat sekali. */
   private open() {
     if (this.chapter?.start && this.save.misi === 0) this.apply(this.chapter.start)
+    this.skip()
   }
 }

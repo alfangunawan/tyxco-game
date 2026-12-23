@@ -7,6 +7,9 @@ import type { Session } from './session.ts'
 /** Hasil mini-game: pengaruhnya ke status, dan yang diingat cerita. */
 export interface Result { effect: Effect; remember: Record<string, string> }
 
+/** Hasil terbaik dari beberapa percobaan. */
+export const best = <T extends { nilai: number }>(before: T | null, now: T): T => (before && before.nilai >= now.nilai ? before : now)
+
 /** Satu mini-game di dunia atau di layar. Aturannya ada di `src/games/`. */
 export interface MiniGame {
   /** Menutup layar dan melepas kursor. */
@@ -27,11 +30,19 @@ export interface MiniGame {
   solids?(): P2[]
 }
 
+export interface TalkOptions {
+  /** Ingatan yang dibaca naskahnya; bawaannya ingatan cerita. */
+  memory?: Record<string, string>
+  remember?(key: string, value: string): void
+  /** Ditampilkan sebagai percakapan di layar HP. */
+  phone?: boolean
+}
+
 export interface GameContext {
   g: Session
   places: Places
   change(work: () => Promise<void> | void): Promise<void>
-  converse(script: Script, done: () => void, memory?: Record<string, string>, remember?: (key: string, value: string) => void): void
+  converse(script: Script, done: () => void, options?: TalkOptions): void
   /** Mengakhiri mini-game dan melanjutkan cerita. */
   done(result: Result): void
 }

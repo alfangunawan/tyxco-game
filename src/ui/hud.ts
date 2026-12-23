@@ -139,6 +139,14 @@ export class Hud {
     else button('E - Lanjut', () => this.onAdvance?.())
   }
 
+  /** Kabar singkat di atas layar, juga di atas kartu bab. */
+  notify(message: string) {
+    const note = el('kabar', message)
+    note.setAttribute('role', 'status')
+    this.root.append(note)
+    setTimeout(() => note.remove(), 9000)
+  }
+
   fail(message: string) {
     this.root.append(el('gagal', message))
   }

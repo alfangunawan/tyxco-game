@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { browserStorage } from './core/storage.ts'
+import { browserStorage, storageLasts } from './core/storage.ts'
 import { DOORS } from './map/places.ts'
 import { createRouter, routeLength } from './map/route.ts'
 import type { P2 } from './map/types.ts'
@@ -11,7 +11,7 @@ import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, WALK_SPEED } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride } from './player/riding.ts'
 import { createBarisan } from './play/barisan.ts'
-import type { GameContext, MiniGame } from './play/minigame.ts'
+import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
 import { change, distance, hold, idle, mode, paused, type Area, type Session, type World } from './play/session.ts'
 import { createStaging } from './play/staging.ts'
@@ -22,7 +22,8 @@ import { Dialogue, type Script } from './story/dialogue.ts'
 import { menu as mealAt, type ShopId } from './story/makan.ts'
 import { addPhoto, fresh, store } from './story/save.ts'
 import { MEAL_PRICE, type Effect } from './story/status.ts'
-import { FRIENDS, Story, type CastId, type GameId, type PlaceId } from './story/story.ts'
+import { FRIENDS, motorOpen, Story, type CastId, type GameId, type PlaceId } from './story/story.ts'
+import { PhoneScreen } from './ui/hp.ts'
 import { PauseMenu } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
 
@@ -33,6 +34,8 @@ const DISMOUNT_SPEED = 1
 const WAVE_DISTANCE = 14
 /** Jarak lari yang menghabiskan satu energi (m). */
 const METERS_PER_ENERGY = 50
+/** Jeda antara dua obrolan di meja yang sama (ms). */
+const PAUSE = 900
 const STILL = { x: 0, z: 0, run: false }
 
 export interface Play {
@@ -67,9 +70,13 @@ export async function createPlay(world: World): Promise<Play> {
   let menuShownAt = 0, ran = 0, afterTalk = () => {}
   /** Menutup potret yang sedang ditampilkan. */
   let closePhoto: (() => void) | null = null
-  /** Motor terkunci sampai cerita yang ada selesai. */
-  const unlocked = () => g.story.chapter === null
-  const save = () => store(g.story.toSave(), browserStorage())
+  const phone = new PhoneScreen(ui)
+  let onPhone = false
+  const unlocked = () => !g.story.chapter || motorOpen(g.story.chapter.semester)
+  let told = false
+  /** Memberi tahu sekali saja bila browser menolak menyimpan. */
+  const kept = (ok: boolean) => { if (!ok && !told) { told = true; hud.notify('Progres tidak bisa disimpan di browser ini.') } }
+  const save = () => kept(store(g.story.toSave(), browserStorage()) && storageLasts())
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
   const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
 
@@ -80,12 +87,24 @@ export async function createPlay(world: World): Promise<Play> {
     g.mover = { ...g.mover, pos, speed: 0 }
   })
 
-  const travel = (work: () => Promise<void> | void) => change(g, async () => { await work(); stage(true) })
+  /** Motor ikut ke tempat baru, terparkir di jalan terdekat, bila tertinggal jauh. */
+  const bringMotor = () => {
+    const [x, z] = g.room ? DOORS[g.room] : g.mover.pos
+    if (!unlocked() || distance(g.bike.pos, [x, z]) < 40) return
+    const spot = nearestRoadPoint([x + 5, z + 4], map.roads), ahead = nearestRoadPoint([x + 12, z + 9], map.roads)
+    const heading = distance(spot, ahead) > 1 ? Math.atan2(ahead[0] - spot[0], ahead[1] - spot[1]) : Math.PI * 0.6
+    g.bike = { pos: g.rideWalls.nearestFree(spot, 0.6), heading, speed: 0, lean: 0, steer: 0 }
+    motor.update(g.bike, 0)
+    motor.object.position.y = ground.height(g.bike.pos)
+  }
+  const settleIn = () => { bringMotor(); stage(true) }
+  const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); settleIn() })
   const enter = (id: RoomId) => travel(() => places.arrive(id))
 
   // --- Percakapan ---
 
-  const converse = (script: Script, done: () => void, memory = g.story.memory, remember = (k: string, v: string) => g.story.remember(k, v)) => {
+  const converse = (script: Script, done: () => void, { memory = g.story.memory, remember = (k, v) => g.story.remember(k, v), phone: chat = false }: TalkOptions = {}) => {
+    onPhone = chat
     g.talk = new Dialogue(script, 'mulai', { nama: g.name }, { relasi: g.story.status.relasi, memory })
     g.talk.onEffect = (e) => g.story.apply(e)
     g.talk.onRemember = remember
@@ -95,7 +114,8 @@ export async function createPlay(world: World): Promise<Play> {
   }
   const refresh = () => {
     const line = g.talk?.current ?? null
-    hud.showLine(line)
+    if (onPhone) phone.show(line)
+    else hud.showLine(line)
     const speaker = line && !line.self ? FRIENDS.find((id) => id === line.who.toLowerCase()) ?? null : null
     cast.speaker = speaker
     cast.laughing = new Set(line?.laugh ? members().filter((id) => id !== speaker) : [])
@@ -103,10 +123,16 @@ export async function createPlay(world: World): Promise<Play> {
     if (!g.talk || line) return
     g.talk = null
     afterTalk()
-    if (!g.talk && !g.active?.modal) lock()
+    // Obrolan berikutnya di meja yang sama segera menyusul, jadi kursor tidak dikunci dulu.
+    if (!g.talk && !g.active?.modal && !(g.seat && g.story.step?.kind === 'ngobrol')) lock()
   }
   const advance = () => { if (!g.menu.open) { g.talk?.advance(); refresh() } }
-  const choose = (i: number) => { if (g.talk && !g.menu.open) { g.talk.choose(i); refresh() } }
+  const choose = (i: number) => { if (!g.talk || g.menu.open) return
+    const picked = g.talk.current?.choices?.[i]
+    if (onPhone && picked) phone.reply(picked.text)
+    g.talk.choose(i)
+    refresh()
+  }
   const startTalk = () => {
     const s = g.story.step
     if (s?.kind !== 'ngobrol') return
@@ -116,12 +142,16 @@ export async function createPlay(world: World): Promise<Play> {
       next()
     })
   }
+  const openChat = () => {
+    const s = g.story.step
+    if (s?.kind === 'pesan') converse(s.script, () => next(), { phone: true })
+  }
   /** Makan kapan saja di luar adegan cerita. */
   const haveMeal = async (at: ShopId) => {
     const { story } = g, dompet = story.status.uang < MEAL_PRICE ? 'kosong' : 'ada'
     const { with: friends, script } = mealAt(story.chapter?.semester ?? Infinity, at)
     await change(g, () => { g.meal = { who: null, at, with: friends, script }; stage(true); staging.join(at) })
-    converse(script, () => void change(g, () => { const pos = places.beside(); g.meal = null; put(pos, g.mover.heading); stage(true) }), { ...story.memory, dompet })
+    converse(script, () => void change(g, () => { const pos = places.beside(); g.meal = null; put(pos, g.mover.heading); stage(true) }), { memory: { ...story.memory, dompet } })
   }
 
   // --- Mini-game ---
@@ -155,7 +185,10 @@ export async function createPlay(world: World): Promise<Play> {
     if (g.seat && !stays) put(places.beside(), g.mover.heading)
     stage(false)
     if (s?.kind === 'pergi' && s.ride && !g.room) staging.parade()
-    if (g.seat && s?.kind === 'ngobrol') startTalk()
+    if (g.seat && s?.kind === 'ngobrol') {
+      await hold(g, () => new Promise((done) => setTimeout(done, PAUSE)))
+      startTalk()
+    }
     else if (s?.kind === 'pindah') {
       await travel(async () => { await setTime(s.time, 0); await places.arrive(s.to); stopGames() })
       next()
@@ -167,14 +200,15 @@ export async function createPlay(world: World): Promise<Play> {
     const { mission, chapter } = g.story
     await hold(g, () => hud.chapterCard(
       chapter?.title ?? `Bersambung ke semester ${CHAPTERS.length + 1}`,
-      chapter ? `Semester ${chapter.semester}` : 'Kampusnya bebas dijelajahi. Motormu juga sudah bisa dipakai.',
+      chapter ? `Semester ${chapter.semester}` : 'Kampusnya bebas dijelajahi. Motormu siap dipakai.',
       (async () => {
         await cast.load(FRIENDS)
         g.route ??= createRouter(map)
         stopGames()
+        if (g.riding) getOff()
         if (mission) { await setTime(mission.time, 0); await places.arrive(mission.at) }
         else if (g.room) await places.arrive('danau')
-        stage(true)
+        settleIn()
       })()))
     lock()
     await begin()
@@ -184,6 +218,7 @@ export async function createPlay(world: World): Promise<Play> {
   const portrait = (place: PlaceId) => hold(g, async () => {
     const line = [...FRIENDS], shop = shopOf(place)
     await hud.dark(() => {
+      if (g.riding) getOff()
       const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : 0
       const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
@@ -196,7 +231,7 @@ export async function createPlay(world: World): Promise<Play> {
     })
     await new Promise((done) => setTimeout(done, 900))
     const jpeg = world.snapshot(), { semester } = g.story.chapter!
-    addPhoto(g.story.semesters, jpeg, browserStorage())
+    kept(addPhoto(g.story.semesters, jpeg, browserStorage()))
     document.exitPointerLock()
     await new Promise<void>((done) => { closePhoto = done; hud.showPhoto(jpeg, `Potret kenangan, semester ${semester}`, done) })
     closePhoto = null
@@ -233,6 +268,7 @@ export async function createPlay(world: World): Promise<Play> {
     const { room, here, story, mover } = g, near = (p: P2, d: number) => distance(mover.pos, p) < d
     if (g.riding) return Math.abs(g.bike.speed) < DISMOUNT_SPEED ? { text: 'Turun', run: getOff } : null
     if (staging.canTalk()) return { text: places.seatsAt(story.scene!.at) ? 'Duduk bareng' : 'Ngobrol', run: startTalk }
+    if (story.step?.kind === 'pesan') return { text: 'Buka HP', run: openChat }
     const s = story.step, desk = here.room?.spots.meja
     if (s?.kind === 'ambil' && room === roomOf(s.at) && desk && near(desk.pos, 1.3)) {
       return { text: 'Ambil kartu nama', run() { here.room!.items.kartu.visible = false; next() } }
@@ -267,6 +303,8 @@ export async function createPlay(world: World): Promise<Play> {
   g.menu.onClose = () => { if (!g.talk && !g.active?.modal) lock() }
   hud.onAdvance = advance
   hud.onChoice = choose
+  phone.onAdvance = advance
+  phone.onChoice = choose
   input.onChoice = (i) => { if (!g.talk && g.active) g.active.press?.(i); else choose(i) }
   input.onUndo = () => g.active?.press?.('batal')
   input.onConfirm = () => g.active?.press?.('periksa')
@@ -347,12 +385,12 @@ export async function createPlay(world: World): Promise<Play> {
     player.update(dt, speed)
   }
   const eye = new THREE.Vector3()
-  let kept = g.story.status
+  let last = g.story.status
   const update = (elapsed: number) => {
     // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu atau energi.
     const dt = Math.min(elapsed, 0.1), { story } = g, s = story.step
     // Di jelajah bebas tidak ada akhir misi, jadi setiap perubahan langsung disimpan.
-    if (g.playing && !story.chapter && story.status !== kept) { kept = story.status; save() }
+    if (g.playing && !story.chapter && story.status !== last) { last = story.status; save() }
     if (g.riding) drive(dt)
     else walk(dt)
     if (g.active?.running && !paused(g) && !g.talk) g.active.update(dt)

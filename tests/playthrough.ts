@@ -1,26 +1,35 @@
 import { hasil } from '../src/games/praktikum.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
-import { fresh } from '../src/story/save.ts'
-import { Story, type Chapter } from '../src/story/story.ts'
+import { fresh, type Save } from '../src/story/save.ts'
+import { Story, type Chapter, type GameId } from '../src/story/story.ts'
+import type { Effect } from '../src/story/status.ts'
 
 export const scripts = (chapter: Chapter): Script[] =>
-  chapter.missions.flatMap((m) => m.steps.flatMap((s) => (s.kind === 'ngobrol' ? [s.script] : [])))
+  chapter.missions.flatMap((m) => m.steps.flatMap((s) => (s.kind === 'ngobrol' || s.kind === 'pesan' ? [s.script] : [])))
 
-/** Memainkan bab-bab itu dengan setiap kombinasi pilihan dan hasil mini-game. */
-export function playAll(chapters: Chapter[]): Story[] {
+/** Memilih satu dari `count` kemungkinan; semuanya akan dicoba. */
+type Pick = (count: number) => number
+/** Setiap kemungkinan hasil sebuah mini-game. */
+const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
+  barisan(story, pick) { story.remember('telat', pick(2) ? 'ya' : 'tidak'); return {} },
+  praktikum(story, pick) { const { nilai, kata } = hasil(pick(4)); story.remember('praktikum', kata); return { nilai } },
+}
+
+/** Memainkan satu bab dari simpanan itu dengan setiap kombinasi pilihan dan hasil mini-game. */
+function playChapter(chapters: Chapter[], from: Save): Story[] {
   const ends: Story[] = [], queue: number[][] = [[]]
   while (queue.length) {
-    const picks = queue.pop()!, story = new Story(chapters, fresh('Budi'))
+    const picks = queue.pop()!, story = new Story(chapters, from), { chapter } = story
     let used = 0
     // Pilihan yang belum ditentukan mengambil yang pertama; sisanya dimainkan di giliran lain.
-    const pick = (count: number) => {
+    const pick: Pick = (count) => {
       if (used === picks.length) { for (let i = 1; i < count; i++) queue.push([...picks, i]); picks.push(0) }
       return picks[used++]
     }
-    for (let guard = 0; story.step; guard++) {
+    for (let guard = 0; story.step && story.chapter === chapter; guard++) {
       if (guard > 200) throw new Error('cerita tidak pernah selesai')
       const step = story.step
-      if (step.kind === 'ngobrol') {
+      if (step.kind === 'ngobrol' || step.kind === 'pesan') {
         const d = new Dialogue(step.script, 'mulai', { nama: 'Budi' }, { relasi: story.status.relasi, memory: story.memory })
         d.onEffect = (e) => story.apply(e)
         d.onRemember = (k, v) => story.remember(k, v)
@@ -30,14 +39,36 @@ export function playAll(chapters: Chapter[]): Story[] {
           else d.advance()
         }
       }
-      if (step.kind === 'main' && step.game === 'barisan') story.remember('telat', pick(2) ? 'ya' : 'tidak')
-      if (step.kind === 'main' && step.game === 'praktikum') {
-        const { nilai, kata } = hasil(pick(4))
-        story.remember('praktikum', kata)
-        story.finish({ nilai })
-      } else story.finish()
+      story.finish(step.kind === 'main' ? GAMES[step.game](story, pick) : undefined)
     }
     ends.push(story)
+  }
+  return ends
+}
+
+/** Ingatan yang dibaca aturan mini-game, bukan oleh naskah. */
+const READ_BY_GAMES = ['bantuan', 'topik', 'berkas', 'argumen']
+/**
+ * Memainkan bab-bab itu berurutan. Di antara dua bab, keadaan yang tidak bisa dibedakan bab berikutnya digabung:
+ * dari tiap gabungan hanya yang nilainya terendah dan tertinggi yang diteruskan.
+ */
+export function playAll(chapters: Chapter[]): Story[] {
+  let ends: Story[] = [], starts = [fresh('Budi')]
+  for (let i = 0; i < chapters.length; i++) {
+    ends = starts.flatMap((s) => playChapter(chapters, s))
+    const later = JSON.stringify(chapters.slice(i + 1))
+    const keys = [...new Set([...later.matchAll(/"key":"(\w+)"/g)].map((m) => m[1]).concat(READ_BY_GAMES))].sort()
+    const levels = [...new Set([...later.matchAll(/"when":\{"relasi":(\d+)/g)].map((m) => Number(m[1])))]
+    const kinds = new Map<string, Story[]>()
+    for (const s of ends) {
+      const key = JSON.stringify([keys.map((k) => s.memory[k]), levels.map((n) => s.status.relasi >= n)])
+      kinds.set(key, [...(kinds.get(key) ?? []), s])
+    }
+    const total = (s: Story) => s.toSave().status.nilai.reduce((a, b) => a + b, 0)
+    starts = [...kinds.values()].flatMap((same) => {
+      const sorted = same.sort((a, b) => total(a) - total(b))
+      return [...new Set([sorted[0], sorted.at(-1)!])].map((s) => s.toSave())
+    })
   }
   return ends
 }

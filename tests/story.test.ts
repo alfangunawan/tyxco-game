@@ -1,5 +1,6 @@
 import { fresh } from '../src/story/save.ts'
-import { Story, type Chapter, type Step } from '../src/story/story.ts'
+import { motorOpen, Story, type Chapter, type Step } from '../src/story/story.ts'
+import { best } from '../src/play/minigame.ts'
 
 const go = { kind: 'pergi', to: 'danau', text: 'Ke danau' } as const
 const CHAPTERS: Chapter[] = [
@@ -52,4 +53,37 @@ test('semester yang selesai dihitung untuk IPK', () => {
   expect(a.semesters).toBe(0)
   for (let i = 0; i < 4; i++) a.finish()
   expect(a.semesters).toBe(1)
+})
+
+const when = (is: string) => ({ key: 'jalan', is })
+const cabang = (steps: Step[]): Chapter => ({ title: 'x', semester: 4, missions: [{ name: 'a', at: 'danau', time: 'siang', steps }] })
+const aslab: Step = { ...go, text: 'Rapat aslab', when: when('aslab') }, panitia: Step = { ...go, text: 'Rapat panitia', when: when('panitia') }
+
+test('langkah bersyarat dilewati dan misi tetap selesai', () => {
+  const s = new Story([cabang([go, aslab, panitia])], { ...fresh('Budi'), pilihan: { jalan: 'aslab' } })
+  s.finish()
+  expect(s.objective).toBe('Rapat aslab')
+  s.finish()
+  expect(s.chapter).toBeNull()
+})
+test('syarat langkah memakai pilihan yang baru saja dibuat, juga di awal misi', () => {
+  const s = new Story([cabang([go, aslab, panitia, go])], fresh('Budi'))
+  s.remember('jalan', 'panitia')
+  s.finish()
+  expect(s.objective).toBe('Rapat panitia')
+  const first = new Story([cabang([aslab, panitia, go])], { ...fresh('Budi'), pilihan: { jalan: 'panitia' } })
+  expect(first.objective).toBe('Rapat panitia')
+})
+test('teman tidak menunggu di adegan cabang lain', () => {
+  const talk = (at: 'tult' | 'sc', is: string): Step => ({ kind: 'ngobrol', who: 'ario', at, with: [], text: at, script: {}, when: when(is) })
+  const s = new Story([cabang([go, talk('tult', 'aslab'), talk('sc', 'panitia')])], { ...fresh('Budi'), pilihan: { jalan: 'panitia' } })
+  expect(s.scene?.at).toBe('sc')
+})
+test('misi yang seluruh langkahnya bersyarat ditolak', () => {
+  expect(() => new Story([cabang([aslab, panitia])], fresh('Budi'))).toThrow(/tanpa langkah/)
+})
+test.each([[1, false], [2, false], [3, true], [8, true]])('motor di semester %i: %s', (n, open) => { expect(motorOpen(n)).toBe(open) })
+test('mengulang mini-game memakai hasil terbaik', () => {
+  expect(best({ nilai: 0.75 }, { nilai: 0.25 })).toEqual({ nilai: 0.75 })
+  expect(best(null, { nilai: 0 })).toEqual({ nilai: 0 })
 })

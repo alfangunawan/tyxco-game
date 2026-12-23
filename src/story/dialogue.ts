@@ -2,6 +2,8 @@ import type { Effect } from './status.ts'
 
 /** Terpenuhi bila pilihan yang diingat bernilai `is`, atau relasi paling sedikit `relasi`. */
 export type Condition = { key: string; is: string } | { relasi: number }
+export const check = (c: Condition, relasi: number, memory: Record<string, string>): boolean =>
+  'key' in c ? memory[c.key] === c.is : relasi >= c.relasi
 export interface Choice { text: string; next: string; effect?: Effect; remember?: [key: string, value: string] }
 /** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. `laugh`: yang lain tertawa. `self`: diisi mesin bila pemain yang bicara. */
 export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition; laugh?: boolean; self?: boolean }
@@ -40,8 +42,7 @@ export class Dialogue {
   }
 
   private holds(when: Condition | undefined): boolean {
-    if (!when) return true
-    return 'key' in when ? this.context.memory[when.key] === when.is : this.context.relasi >= when.relasi
+    return !when || check(when, this.context.relasi, this.context.memory)
   }
 
   private go(key: string | undefined) {

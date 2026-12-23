@@ -17,3 +17,7 @@ export function browserStorage(): Storage {
   } catch { chosen = memoryStorage() }
   return chosen
 }
+/** False bila isinya hilang begitu halaman ditutup. */
+export function storageLasts(): boolean {
+  try { return browserStorage() === localStorage } catch { return false }
+}

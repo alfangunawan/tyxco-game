@@ -13,11 +13,12 @@ interface Item { url: string; raw: string; out: string; size?: number; width?: n
 const items: Item[] = []
 
 for (const [name, avatar, code, hair] of [
-  ['pemain', 'Male_Adult_17', 'm022', false], ['ario', 'Male_Adult_10', 'm024', true], ['danis', 'Male_Adult_01', 'm002', true],
-  ['zharif', 'Male_Adult_08', 'm014', true], ['alifio', 'Male_Adult_04', 'm006', true], ['fadhlan', 'Male_Adult_20', 'm027', false],
+  ['pemain', 'Adults/Male_Adult_17', 'm022', false], ['ario', 'Adults/Male_Adult_10', 'm024', true], ['danis', 'Adults/Male_Adult_01', 'm002', true],
+  ['zharif', 'Adults/Male_Adult_08', 'm014', true], ['alifio', 'Adults/Male_Adult_04', 'm006', true], ['fadhlan', 'Adults/Male_Adult_20', 'm027', false],
+  ['ratna', 'Professions/Business_Female_01', 'f014', true], ['hendra', 'Professions/Business_Male_06', 'm025', false], ['surya', 'Professions/Business_Male_05', 'm016', false],
 ] as const) {
-  const base = `${ROCKETBOX}/Avatars/Adults/${avatar}`
-  items.push({ url: `${base}/Export/${avatar}.fbx`, raw: `${name}/model.fbx`, out: `karakter/${name}/model.fbx` })
+  const base = `${ROCKETBOX}/Avatars/${avatar}`
+  items.push({ url: `${base}/Export/${avatar.split('/')[1]}.fbx`, raw: `${name}/model.fbx`, out: `karakter/${name}/model.fbx` })
   const parts = ['body_color', 'body_normal', 'head_color', 'head_normal', ...(hair ? ['opacity_color'] : [])]
   for (const part of parts) {
     items.push({
@@ -29,6 +30,7 @@ for (const [name, avatar, code, hair] of [
 for (const [name, folder, file] of [
   ['idle', 'static', 'm_idle_breathe_01'], ['talk', 'static', 'm_gestic_talk_neutral_01'], ['wave', 'static', 'm_wave_01'],
   ['sit', 'static', 'm_sit_chair_breathe_01'], ['laugh', 'static', 'm_gestic_laugh_low'],
+  ['clap', 'static', 'm_claphands_01'], ['cheer', 'static', 'm_cheer_03'],
   ['walk', 'xy', 'm_walk_neutral'], ['run', 'xy', 'm_run_neutral'],
 ]) {
   items.push({ url: `${ROCKETBOX}/Animations/all_animations_max_motextr_${folder}/${file}.max.fbx`, raw: `gerak/${name}.fbx`, out: `gerak/${name}.fbx` })
@@ -49,7 +51,7 @@ await Promise.all(textures.map(async (id) => {
     items.push({ url, size, raw: `${id}_${short}.jpg`, out: `tekstur/${id}_${short}.jpg` })
   }
 }))
-for (const id of ['kloofendal_48d_partly_cloudy_puresky', 'belfast_sunset_puresky']) {
+for (const id of ['kloofendal_48d_partly_cloudy_puresky', 'belfast_sunset_puresky', 'qwantani_moonrise_puresky', 'overcast_soil_puresky']) {
   const { url, size } = (await polyhaven(id)).hdri['2k'].hdr
   items.push({ url, size, raw: `${id}.hdr`, out: `langit/${id}.hdr` })
 }
@@ -57,6 +59,7 @@ for (const [id, dir, name] of [
   ['grass_medium_01', 'rumput', 'rumput'], ['street_lamp_01', 'perabot/lampu', 'model'],
   ['painted_wooden_bench', 'perabot/bangku', 'model'], ['wooden_table_02', 'perabot/meja', 'model'],
   ['SchoolDesk_01', 'perabot/meja-kelas', 'model'], ['SchoolChair_01', 'perabot/kursi-kelas', 'model'], ['plastic_monobloc_chair_01', 'perabot/kursi-plastik', 'model'],
+  ['cardboard_box_01', 'perabot/kardus', 'model'], ['ceiling_fan', 'perabot/kipas', 'model'],
 ]) {
   const model = (await polyhaven(id)).gltf['1k'].gltf
   items.push({ url: model.url, size: model.size, raw: `${dir}/${name}.gltf`, out: `${dir}/${name}.gltf` })

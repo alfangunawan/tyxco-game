@@ -29,6 +29,7 @@ test('browser yang melarang penyimpanan tetap bisa bermain', async ({ page }) =>
   const errors = collectErrors(page)
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('dilarang', 'SecurityError') } }))
   await begin(page)
+  await expect(page.getByText('Progres tidak bisa disimpan di browser ini.')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Status' })).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -186,8 +187,12 @@ test('bab 2: makan bareng, nama Tyxco, potret, lalu bebas naik motor', async ({ 
   await page.keyboard.press('KeyE')
   await expect.poll(() => evaluate(page, '__test.step()'), { timeout: 20_000 }).toBe('ngobrol')
   await settled(page)
-  const text = await talkThrough(page, 1)
-  expect(text).toContain('Pak Bos Danis')
+  expect(await talkThrough(page, 1)).toContain('Pak Bos Danis')
+  // Dua obrolan di meja yang sama diberi jeda.
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('dialog', { name: 'Percakapan' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Percakapan' })).toBeVisible()
+  const text = await finishTalk(page, 1)
   expect(text).toContain('Artinya nggak usah dijelasin ke orang luar.')
 
   await expect(page.getByRole('img', { name: 'Potret kenangan, semester 2' })).toBeVisible({ timeout: 20_000 })

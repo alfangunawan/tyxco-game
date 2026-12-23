@@ -44,6 +44,8 @@ export async function talkThrough(page: Page, pick = 1, during?: () => Promise<v
 /** Memainkan percakapan yang sedang terbuka sampai habis. */
 export async function finishTalk(page: Page, pick = 1) {
   const box = page.getByRole('dialog', { name: 'Percakapan' })
+  // Obrolan susulan di meja yang sama baru muncul setelah jeda singkat.
+  await expect(box).toBeVisible()
   let text = ''
   for (let i = 0; i < 40 && (await box.isVisible()); i++) {
     text += await box.innerText()

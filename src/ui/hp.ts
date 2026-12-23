@@ -1,0 +1,47 @@
+import type { Line } from '../story/dialogue.ts'
+import { el } from './hud.ts'
+
+/** Layar HP: percakapan grup yang muncul satu per satu. */
+export class PhoneScreen {
+  onAdvance?: () => void
+  onChoice?: (index: number) => void
+  private root: HTMLElement
+  private phone = el('hp')
+  private log = el('pesan-pesan')
+  private foot = el('kaki')
+  private shown: Line | null = null
+
+  constructor(root: HTMLElement) {
+    this.root = root
+    this.phone.setAttribute('role', 'dialog')
+    this.phone.setAttribute('aria-label', 'Pesan')
+    this.log.setAttribute('aria-live', 'polite')
+    this.phone.append(el('grup', 'Grup Tyxco'), this.log, this.foot)
+  }
+
+  private bubble(who: string | null, text: string) {
+    const b = el(`gelembung${who === null ? ' sendiri' : ''}`)
+    if (who !== null) b.append(el('siapa', who))
+    b.append(el('ucapan', text))
+    this.log.append(b)
+    b.scrollIntoView({ block: 'end' })
+  }
+  private button(text: string, action: () => void) {
+    const node = el('tombol', text, 'button')
+    node.addEventListener('click', action)
+    return node
+  }
+
+  show(line: Line | null) {
+    if (line === this.shown) return
+    this.shown = line
+    if (!line) { this.phone.remove(); this.log.replaceChildren(); return }
+    if (!this.phone.isConnected) this.root.append(this.phone)
+    this.foot.replaceChildren(...(line.choices
+      ? line.choices.map((c, i) => this.button(`${i + 1}. ${c.text}`, () => this.onChoice?.(i)))
+      : [this.button('E - Lanjut', () => this.onAdvance?.())]))
+    this.bubble(line.self ? null : line.who, line.text)
+  }
+  /** Balasan yang dipilih pemain. */
+  reply(text: string) { this.bubble(null, text) }
+}
