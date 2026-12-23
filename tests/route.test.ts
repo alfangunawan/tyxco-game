@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRouter, routeLength } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
-import { BANGKU, DOORS, SPOTS, TIANG_REKTORAT } from '../src/map/places.ts'
+import { BAK_REKTORAT, BANGKU, DOORS, SPOTS, TIANG_REKTORAT } from '../src/map/places.ts'
 import { RUN_SPEED } from '../src/player/movement.ts'
 import { Collider } from '../src/player/collision.ts'
 
@@ -66,6 +66,16 @@ test('rute ke dan dari Rektorat tidak menyerempet tiang kanopinya', () => {
         const dx = Math.max(0, Math.abs(a[0] + ((b[0] - a[0]) * k) / n - x) - 0.4), dz = Math.max(0, Math.abs(a[1] + ((b[1] - a[1]) * k) / n - z) - 0.4)
         expect(Math.hypot(dx, dz), `${name}: tiang ${x},${z}`).toBeGreaterThanOrEqual(0.5)
       }
+    }
+  }
+})
+test('rute dari sisi Rektorat memutari bak tanamannya, tidak menembusnya', () => {
+  const bak = new Collider([BAK_REKTORAT])
+  for (const from of [[-38.4, -117], [-38.4, -112.6], [-38.4, -108]] as P2[]) for (const to of [BANGKU.pos, [-62, 512]] as P2[]) {
+    const line = [from, ...route(from, to)]
+    for (let i = 1; i < line.length; i++) for (let k = 0; k <= 200; k++) {
+      const p: P2 = [line[i - 1][0] + ((line[i][0] - line[i - 1][0]) * k) / 200, line[i - 1][1] + ((line[i][1] - line[i - 1][1]) * k) / 200]
+      expect(bak.blocked(p, 0.35), `dari ${from} lewat ${p}`).toBe(false)
     }
   }
 })

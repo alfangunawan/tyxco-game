@@ -1,5 +1,5 @@
 import { Collider } from '../player/collision.ts'
-import { TIANG_REKTORAT } from './places.ts'
+import { BAK_REKTORAT, TIANG_REKTORAT } from './places.ts'
 import type { MapData, P2 } from './types.ts'
 
 /** Ujung jalan yang putus di OSM disambung bila sedekat ini dan tidak terhalang (m). */
@@ -26,7 +26,7 @@ export const routeLength = (path: P2[]) => path.reduce((sum, p, i) => (i ? sum +
 
 /** Pencari rute lewat jalan. Rute dimulai dan berakhir di titik jalan yang dekat dengan asal dan tujuan. */
 export function createRouter(map: MapData): (from: P2, to: P2) => P2[] {
-  const buildings = new Collider(map.buildings.map((b) => b.ring))
+  const buildings = new Collider([...map.buildings.map((b) => b.ring), BAK_REKTORAT])
   const water = new Collider([], [], { rings: map.water.map((w) => w.ring), bridges: map.roads })
   // Sebagian gang di OSM menembus denah gedung; pemain pun akan memilih jalan lain.
   const clear = (a: P2, b: P2) => {

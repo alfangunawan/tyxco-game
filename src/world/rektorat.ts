@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TIANG_REKTORAT as COLUMNS } from '../map/places.ts'
+import { BAK_REKTORAT as PLANTER, TIANG_REKTORAT as COLUMNS } from '../map/places.ts'
 import type { Building, P2 } from '../map/types.ts'
 import { GREY, Kit, RED, sign, WHITE } from './kit.ts'
 import { bankRing, oriented } from './shapes.ts'
@@ -19,7 +19,6 @@ const FACE = -49.2, WEST = -73.3
 const MID = -112.6
 const CHORD = 10.5, DEPTH = 5.2
 const FRONT_BAYS = [-131.5, -128.3, -125.1, -100.1, -96.9, -93.7]
-const PLANTER: P2[] = [[-37.4, MID - 6.5], [-35.8, MID - 6.5], [-35.8, MID + 6.5], [-37.4, MID + 6.5]]
 
 const body = (b: Building): P2[] => b.ring.filter(([x, z]) => x < FACE || z < -128 || z > -96)
 /** Busur pada denah, dari utara ke selatan: setengah lebar `half`, menonjol `out` ke timur dari x0. */

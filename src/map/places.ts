@@ -23,3 +23,5 @@ export const keepInWorld = ([x, z]: P2): P2 => [
 ]
 /** Titik tengah tiang kanopi Rektorat; tebalnya 0,8 m. */
 export const TIANG_REKTORAT: P2[] = [[-39.2, -119.1], [-39.2, -106.1], [-42.4, -116.2], [-42.4, -109]]
+/** Denah bak tanaman di depan kanopi Rektorat. */
+export const BAK_REKTORAT: P2[] = [[-37.4, -119.1], [-35.8, -119.1], [-35.8, -106.1], [-37.4, -106.1]]
