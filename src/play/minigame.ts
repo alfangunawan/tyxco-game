@@ -30,6 +30,8 @@ export interface MiniGame {
   linger?(dt: number): void
   /** Tujuan yang ditunjukkan di peta. */
   goal?(): P2 | null
+  /** Yang terjadi bila E ditekan di sini, didahulukan dari yang lain. */
+  action?(): { text: string; run(): void } | null
   /** Kerasnya tepuk tangan, 0 sampai 1. */
   applause?(): number
   /** Titik orang yang mendorong pemain ke samping. */
@@ -53,6 +55,8 @@ export interface GameContext {
   /** Memarkir motor di jalan terdekat dari pemain, sejauh apa pun motornya sekarang. */
   parkMotor(): void
   converse(script: Script, done: () => void, options?: TalkOptions): void
+  /** Memajukan percakapan satu baris. */
+  advance(): void
   /** Mengakhiri mini-game dan melanjutkan cerita. */
   done(result: Result): void
 }

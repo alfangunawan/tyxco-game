@@ -71,6 +71,8 @@ export class Cast {
   speaker: CastId | null = null
   /** Isyarat selain berbicara, misalnya tertawa atau bertepuk tangan. */
   mood = new Map<CastId, Gesture>()
+  /** Siapa menghadap siapa selama berdiri; tanpa ini mereka menoleh ke yang bicara atau ke pemain. */
+  facing = new Map<CastId, CastId | 'pemain'>()
   private people = new Map<CastId, Person>()
   private loading = new Map<CastId, Promise<void>>()
   private rest = false
@@ -171,7 +173,7 @@ export class Cast {
       const { object } = p.character
       const walked = p.path.length > 0, moving = this.follow(p, dt)
       if (!moving && p.pose === 'berdiri') {
-        const [x, z] = id === this.speaker ? player : focus
+        const partner = this.facing.get(id), [x, z] = partner === 'pemain' ? player : (partner && this.where(partner)) ?? (id === this.speaker ? player : focus)
         // Hanya menoleh ke orang yang dekat; yang jauh tidak dipedulikan.
         const far = Math.hypot(x - p.pos[0], z - p.pos[1])
         if (far < 14 && far > 0.05) p.heading = turnToward(p.heading, Math.atan2(x - p.pos[0], z - p.pos[1]), dt * 4)

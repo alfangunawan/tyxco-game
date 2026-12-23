@@ -11,6 +11,7 @@ import type { TimeOfDay } from '../world/sky.ts'
 import type { createAntar } from './antar.ts'
 import type { createKuis } from './kuis.ts'
 import type { createBarisan } from './barisan.ts'
+import type { createPanggung } from './panggung.ts'
 import type { Mixer } from '../audio/mixer.ts'
 import type { Places, RoomId } from './places.ts'
 import type { Session } from './session.ts'
@@ -22,6 +23,7 @@ interface Parts {
   places: Places
   staging: Staging
   barisan: ReturnType<typeof createBarisan>
+  panggung: ReturnType<typeof createPanggung>
   susun: Record<string, ReturnType<typeof createSusun>>
   antar: Record<string, ReturnType<typeof createAntar>>
   kuis: Record<string, ReturnType<typeof createKuis>>
@@ -30,7 +32,7 @@ interface Parts {
 }
 
 /** Jalan pintas untuk tes dan foto, hanya di mode dev. */
-export function exposeForTests(g: Session, { mixer, places, staging, barisan: line, susun, antar, kuis, update, enter }: Parts) {
+export function exposeForTests(g: Session, { mixer, places, staging, barisan: line, panggung, susun, antar, kuis, update, enter }: Parts) {
   const antaran = () => Object.values(antar).find((a) => a.state)
   const { world, outside, cast, follow } = g, { put, free, placeAt, shopOf } = places, { shops, ground } = world
   Object.assign(window, {
@@ -77,6 +79,20 @@ export function exposeForTests(g: Session, { mixer, places, staging, barisan: li
       furnished: () => world.furnished(),
       room: () => g.room,
       gowned: () => ['pemain' as const, ...FRIENDS].filter((id) => (id === 'pemain' ? g.player.cap : cast.cap(id))),
+      panggung: () => ({ fase: panggung.fase }),
+      toRector: () => { const { pos, heading } = g.here.room!.spots.panggung; g.mover = { pos: [...pos], heading, speed: 0 } },
+      /** 0: kuncir topi pemain di kiri, 1: di kanan. */
+      tassel: () => (g.player.cap ? (-0.75 - g.player.cap.children[1].rotation.y) / (Math.PI - 1.5) : null),
+      /** Isi layar panggung, dan bagian lebarnya yang kosong di tepi tersempit. */
+      screen: () => {
+        const board = g.here.room!.group.getObjectByName('layar') as THREE.Mesh, { image } = (board.material as THREE.MeshStandardMaterial).map!, canvas = image as HTMLCanvasElement
+        const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+        const inked = (x: number) => { for (let y = 0; y < height; y++) if (data[(y * width + x) * 4] > 120) return true; return false }
+        let left = 0, right = 0
+        while (left < width && !inked(left)) left++
+        while (right < width && !inked(width - 1 - right)) right++
+        return { lines: board.userData.lines as string[], margin: Math.min(left, right) / width }
+      },
       /** Hadirin aula terlihat. */
       audience: () => g.here.room?.audience?.visible ?? null,
       spawn: () => g.here.room?.spawn.pos,

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { P2 } from '../map/types.ts'
 import { circle, convoy, lane, opening, type Pose } from '../player/cast.ts'
 import { WALK_SPEED } from '../player/movement.ts'
-import type { CastId, PlaceId } from '../story/story.ts'
+import { FRIENDS, type CastId, type PlaceId } from '../story/story.ts'
 import type { Places } from './places.ts'
 import { distance, type Scene, type Session } from './session.ts'
 
@@ -35,8 +35,8 @@ export function createStaging(g: Session, places: Places) {
   }
   /** Di aula selama acara: rektor di mimbar atau di tengah panggung, dan teman-teman di kursi depan. */
   const ceremony = (ids: CastId[]) => {
-    const { spots, seats } = g.here.room!, friends = ids.filter((id) => id !== 'rektor')
-    return ids.map((id) => (id === 'rektor' ? { ...spots[g.story.step?.kind === 'main' ? 'rektor' : 'mimbar'], pose: 'berdiri' as const } : { ...seats[friends.indexOf(id) + 1], pose: 'duduk' as const }))
+    const { spots, seats } = g.here.room!
+    return ids.map((id) => (id === 'rektor' ? { ...spots[g.story.step?.kind === 'main' ? 'rektor' : 'mimbar'], pose: 'berdiri' as const } : { ...seats[FRIENDS.indexOf(id) + 1], pose: 'duduk' as const }))
   }
   /** Setelah turun panggung semuanya berkumpul di depannya, dan rektor tetap di atas. */
   const together = (ids: CastId[], center: P2, toward: number) => {
@@ -60,7 +60,7 @@ export function createStaging(g: Session, places: Places) {
    */
   const stage = (hidden: boolean) => {
     const scene = current(), { here, mover } = g
-    const acting = g.story.step?.kind === 'main' && g.story.step.game === 'panggung'
+    const acting = g.active !== null && g.story.step?.kind === 'main' && g.story.step.game === 'panggung'
     if (!hidden && scene && staged?.scene === scene && staged.acting === acting) return
     if (hidden || !scene) { cast.hideAll(); staged = null }
     if (!scene || roomOf(scene.at) !== g.room) return
@@ -117,7 +117,7 @@ export function createStaging(g: Session, places: Places) {
     if (g.room === 'sidang') return present()
     const { spots, slot, center } = staged!
     if (slot) g.mover = { pos: slot, heading: Math.atan2(center[0] - slot[0], center[1] - slot[1]), speed: 0 }
-    const { pos, heading } = g.seat ?? g.mover, all = [pos, ...[...spots.values()].map((s) => s.pos)]
+    const { pos, heading } = g.seat ?? g.mover, all = [pos, ...[...spots].filter(([id]) => id !== 'rektor').map(([, s]) => s.pos)]
     g.focus = [all.reduce((sum, p) => sum + p[0], 0) / all.length, all.reduce((sum, p) => sum + p[1], 0) / all.length]
     follow.yaw = heading + Math.PI - 0.6
     follow.pitch = g.seat ? 0.3 : 0.1

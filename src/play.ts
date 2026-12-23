@@ -122,7 +122,11 @@ export async function createPlay(world: World): Promise<Play> {
   /** Teman berjalan duluan bila langkah berikutnya pergi bareng. */
   const setOff = () => { const s = g.story.step; if (s?.kind === 'pergi' && s.ride && !g.room) staging.parade() }
   /** Berganti pakaian hanya di balik layar gelap. */
-  const dress = () => { const on = !!g.story.mission?.toga; player.toga(on); cast.toga(on) }
+  const dress = () => { const on = !!g.story.mission?.toga; player.toga(on); cast.toga(on)
+    // Kuncir pindah ke kanan di panggung.
+    const side = g.story.memory.julukan ? 'kanan' : 'kiri'
+    for (const wear of [player.tassel, ...FRIENDS.map((id) => (s: typeof side) => cast.tassel(id, s))]) wear(side)
+  }
   const settleIn = () => { dress(); bringMotor(); stage(true); setOff() }
   const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); await cast.load([...FRIENDS, ...g.story.people]); settleIn(); await world.prepare() })
   const enter = (id: RoomId) => travel(() => places.arrive(id))
@@ -190,7 +194,7 @@ export async function createPlay(world: World): Promise<Play> {
   // --- Mini-game ---
 
   const context: GameContext = {
-    g, places, mixer, voice, converse, change: travel, parkMotor: () => bringMotor(true),
+    g, places, mixer, voice, converse, advance, change: travel, parkMotor: () => bringMotor(true),
     done({ effect, remember }) {
       g.active = null
       for (const [key, value] of Object.entries(remember)) g.story.remember(key, value)
@@ -214,8 +218,9 @@ export async function createPlay(world: World): Promise<Play> {
   const begin = async () => {
     const s = g.story.step
     // Tetap duduk bila langkah berikutnya di kursi yang sama; `pindah` dan `potret` membangunkan di balik layar gelap.
-    const stays = s?.kind === 'pindah' || s?.kind === 'potret' || (s?.kind === 'main' && games[s.game].modal) || (s?.kind === 'ngobrol' && s.at === g.seatAt)
+    const stays = s?.kind === 'pindah' || s?.kind === 'potret' || (s?.kind === 'main' && (games[s.game].modal || s.game === 'panggung')) || (s?.kind === 'ngobrol' && s.at === g.seatAt)
     if (g.seat && !stays) put(places.beside(), g.mover.heading)
+    if (s?.kind === 'main') g.active = games[s.game]
     stage(false)
     setOff()
     // Obrolan di meja yang sama, atau di ruang sidang, mulai sendiri.
@@ -228,7 +233,7 @@ export async function createPlay(world: World): Promise<Play> {
       const { chapter } = g.story
       await travel(async () => { await setTime(s.time, 0); await places.arrive(s.to); stopGames(); g.story.finish() })
       await (g.story.chapter === chapter ? begin() : openChapter())
-    } else if (s?.kind === 'main') await (g.active = games[s.game]).start()
+    } else if (s?.kind === 'main') await games[s.game].start()
     else if (s?.kind === 'potret') await portrait(s)
     else if (s?.kind === 'kenangan' || s?.kind === 'kredit') next()
   }
@@ -310,6 +315,8 @@ export async function createPlay(world: World): Promise<Play> {
     if (!idle(g)) return null
     const { room, here, story, mover } = g, near = (p: P2, d: number) => distance(mover.pos, p) < d
     if (g.riding) return Math.abs(g.bike.speed) < DISMOUNT_SPEED ? { text: 'Turun', run: getOff } : null
+    const own = g.active?.action?.()
+    if (own) return own
     if (staging.canTalk()) return { text: places.seatsAt(story.scene!.at) ? 'Duduk bareng' : 'Ngobrol', run: startTalk }
     if (story.step?.kind === 'pesan') return { text: 'Buka HP', run: openChat }
     const s = story.step, desk = here.room?.spots.meja
@@ -467,7 +474,7 @@ export async function createPlay(world: World): Promise<Play> {
     listen()
     const { shot, seat, room, playing } = g
     const host = s?.kind === 'ngobrol' && !g.talk ? cast.where(s.who) : null
-    cast.update(dt, shot ? [shot.eye.x, shot.eye.z] : g.mover.pos, host && distance(host, g.mover.pos) < WAVE_DISTANCE ? (s as { who: CastId }).who : null)
+    cast.update(dt, shot && !g.active ? [shot.eye.x, shot.eye.z] : g.mover.pos, host && distance(host, g.mover.pos) < WAVE_DISTANCE ? (s as { who: CastId }).who : null)
     if (idle(g) && s?.kind === 'pergi' && places.arrived(s.to)) next()
 
     const can = action()
@@ -488,6 +495,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { mixer, places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { mixer, places, staging, barisan, panggung, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

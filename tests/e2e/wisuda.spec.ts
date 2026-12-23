@@ -1,5 +1,147 @@
-import { expect, test } from '@playwright/test'
-import { collectErrors, evaluate, finishTalk, settled, talkThrough } from './helpers.ts'
+import { expect, test, type Page } from '@playwright/test'
+import { collectErrors, evaluate, finishTalk, resume, settled, talkThrough } from './helpers.ts'
+
+type Pos = [number, number]
+const RATA = { nilai: [3.4, 3.2, 3.3, 3.4, 3.1, 3.5, 3.4, 3.5], relasi: 40 }
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Percakapan' })
+const at = (page: Page) => evaluate<{ pos: Pos }>(page, '__test.player()').then((p) => p.pos)
+const fase = (page: Page) => evaluate<string | null>(page, '__test.panggung().fase')
+const layar = (page: Page) => evaluate<{ lines: string[]; margin: number }>(page, '__test.screen()')
+
+/** Dari depan gedung sampai duduk di baris depan. */
+async function duduk(page: Page) {
+  await finishTalk(page)
+  await masuk(page)
+}
+async function masuk(page: Page) {
+  await evaluate(page, `__test.atDoor('aula')`)
+  await expect(page.getByText('E - Masuk aula')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect.poll(() => evaluate(page, '__test.room()'), { timeout: 30_000 }).toBe('aula')
+  await settled(page)
+  await evaluate(page, '__test.toScene()')
+  await expect(page.getByText('E - Duduk bareng')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect(dialog(page)).toContainText('Hadirin dimohon duduk')
+}
+/** Menekan E selama ada percakapan, sampai `until` terpenuhi; mengembalikan semua teksnya. */
+async function maju(page: Page, until: () => Promise<boolean>) {
+  let text = ''
+  await expect.poll(async () => {
+    if (await until()) return true
+    if (await dialog(page).isVisible()) {
+      text += await dialog(page).innerText()
+      await page.keyboard.press('KeyE')
+    }
+    return false
+  }, { timeout: 40_000, intervals: [30] }).toBe(true)
+  return text
+}
+/** Sambutan rektor dan panggilan kelima teman dilewati dengan E, sampai pemain berdiri. */
+const dipanggil = (page: Page) => maju(page, async () => (await fase(page)) === 'jalan')
+const hold = async (page: Page, key: string, until: (p: Pos) => boolean) => {
+  await page.keyboard.down(key)
+  await expect.poll(async () => until(await at(page)), { timeout: 15_000, intervals: [40] }).toBe(true)
+  await page.keyboard.up(key)
+}
+
+test('dari kursi sampai turun panggung, hanya dengan keyboard', async ({ page }) => {
+  const errors = collectErrors(page)
+  await resume(page, 8, 1, RATA)
+  await duduk(page)
+  const called = await dipanggil(page)
+  for (const name of ['Ario', 'Danis', 'Zharif', 'Alifio', 'Fadhlan', 'Budi']) expect(called).toContain(`${name}, Sarjana Komputer`)
+  await expect(page.getByText('Naik ke panggung')).toBeVisible()
+  const far = (await evaluate<{ latar: Record<string, number> }>(page, '__test.sound()')).latar.tepuk
+  // Berdiri di lorong, lewat depan barisan pertama, lalu naik tangga kiri.
+  await hold(page, 'KeyW', ([, z]) => z < -6.6)
+  await hold(page, 'KeyA', ([x]) => x < -7.3)
+  await hold(page, 'KeyW', ([, z]) => z < -11.2)
+  await hold(page, 'KeyD', ([x]) => x > -1.2)
+  await expect(page.getByText('E - Terima ijazah')).toBeVisible()
+  expect(await evaluate(page, '__test.floor()')).toBeCloseTo(0.8)
+  await expect.poll(async () => (await evaluate<{ latar: Record<string, number> }>(page, '__test.sound()')).latar.tepuk).toBeGreaterThan(far + 0.2)
+  await page.keyboard.press('KeyE')
+  await expect(dialog(page)).toContainText('Kuncirnya saya pindahkan')
+  await expect.poll(() => evaluate(page, '__test.tassel()')).toBeGreaterThan(0.99)
+  expect(await finishTalk(page)).toContain('ITU TEMANKU')
+  // Berkumpul di depan panggung; obrolannya mulai sendiri.
+  await expect(dialog(page)).toBeVisible({ timeout: 20_000 })
+  expect(await finishTalk(page)).toContain('Danau Galau.')
+  await expect.poll(() => evaluate(page, '[__test.room(), __test.mission(), __test.time()].join()'), { timeout: 20_000 }).toBe(',Danau Galau,sore')
+  expect(await evaluate(page, '__test.gowned().length')).toBe(6)
+  expect(errors).toEqual([])
+})
+
+for (const [julukan, status, pilihan] of [
+  ['Cumlaude', { nilai: [3.6, 3.5, 3.6, 3.5, 3.6, 3.5, 3.6, 3.5] }, {}], ['Founder', {}, { lomba: 'menang' }],
+  ['Aktivis', { relasi: 80 }, { jalan: 'panitia' }], ['Pejuang', {}, {}],
+] as const) {
+  test(`julukan ${julukan} tampil di layar panggung bersama nama dan IPK`, async ({ page }) => {
+    await resume(page, 8, 1, { ...RATA, ...status }, pilihan)
+    await duduk(page)
+    await dipanggil(page)
+    await evaluate(page, '__test.toRector()')
+    await expect(page.getByText('E - Terima ijazah')).toBeVisible()
+    await page.keyboard.press('KeyE')
+    await expect(dialog(page)).toContainText('Kuncirnya')
+    // Julukannya baru muncul saat diumumkan.
+    expect((await layar(page)).lines.join()).not.toContain(julukan)
+    await page.keyboard.press('KeyE')
+    await expect(dialog(page)).toContainText(`${julukan}!`)
+    await expect.poll(async () => (await layar(page)).lines.filter(Boolean)).toEqual(['Budi', 'Sarjana Komputer', `IPK ${julukan === 'Cumlaude' ? '3,55' : '3,35'}`, julukan])
+  })
+}
+
+test('panggilan maju sendiri; Esc di jalan ke panggung menghentikan semuanya; pintu tertutup sampai selesai', async ({ page }) => {
+  await resume(page, 8, 1, RATA)
+  await duduk(page)
+  await maju(page, async () => (await dialog(page).innerText()).includes('Kami panggil satu per satu'))
+  await page.keyboard.press('KeyE')
+  await expect(dialog(page)).toContainText('Ario, Sarjana Komputer', { timeout: 15_000 })
+  await expect(dialog(page)).toContainText('Jangan jatuh', { timeout: 8_000 })
+  await expect(dialog(page)).toContainText('Danis, Sarjana Komputer', { timeout: 8_000 })
+  await dipanggil(page)
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Escape')
+  const go = page.getByRole('button', { name: 'Lanjut', exact: true })
+  await expect(go).toBeVisible()
+  await page.waitForTimeout(400)
+  const still = await at(page)
+  await page.waitForTimeout(400)
+  expect(await at(page)).toEqual(still)
+  await go.click()
+  await page.keyboard.up('KeyW')
+  await expect(go).toBeHidden()
+  await hold(page, 'KeyW', ([, z]) => z < still[1] - 0.5)
+  await evaluate(page, '__test.toExit()')
+  await page.waitForTimeout(300)
+  await expect(page.getByText('E - Keluar')).toBeHidden()
+})
+
+test('memuat ulang di tengah acara mengulang misinya, tetap bertoga, kuncir masih di kiri', async ({ page }) => {
+  await resume(page, 8, 1, RATA)
+  await duduk(page)
+  await dipanggil(page)
+  await page.reload()
+  await page.getByRole('button', { name: /^Lanjut/ }).click({ timeout: 60_000 })
+  await settled(page)
+  expect(await evaluate(page, '[__test.mission(), __test.gowned().length, __test.tassel()].join()')).toBe('Dipanggil,6,0')
+  await duduk(page)
+})
+
+test('nama 20 huruf terlebar tetap muat di layar panggung', async ({ page }) => {
+  await resume(page, 8, 1, RATA, {}, 'W'.repeat(20))
+  await duduk(page)
+  await dipanggil(page)
+  await evaluate(page, '__test.toRector()')
+  await page.keyboard.press('KeyE')
+  await expect(dialog(page)).toContainText('Kuncirnya')
+  const { lines, margin } = await layar(page)
+  expect(lines).toContain('W'.repeat(20))
+  expect(margin).toBeGreaterThan(0.02)
+})
 
 const OLD = { telat: 'tidak', jalan: 'aslab', lomba: 'menang', sidang: 'lulus' }
 const status = { nilai: Array(8).fill(3.4), uang: 2500 }
@@ -14,8 +156,13 @@ test('simpanan tahap 4 yang tamat melanjutkan ke hari wisuda sampai jelajah beba
   expect(await evaluate(page, '[__test.room(), __test.mission()].join()')).toBe('kos,Toga')
   expect(await talkThrough(page, 1)).toContain('toga kantongnya di mana')
   expect(await finishTalk(page)).toContain('iklan kopi')
-  await evaluate(page, '__test.toGoal()')
-  expect(await talkThrough(page)).toContain('jangan dilepas setelah fotonya selesai')
+  // Di dalam aula: duduk, dipanggil, lalu turun lagi ke teman-temannya.
+  await masuk(page)
+  await dipanggil(page)
+  await evaluate(page, '__test.toRector()')
+  await expect(page.getByText('E - Terima ijazah')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  expect(await finishTalk(page)).toContain('ITU TEMANKU')
   expect(await finishTalk(page)).toContain('Logo usaha kita udah jadi')
   expect(await finishTalk(page)).toContain('nyasarnya bareng')
   await expect(page.getByRole('img', { name: 'Potret kenangan, hari wisuda' })).toBeVisible({ timeout: 20_000 })

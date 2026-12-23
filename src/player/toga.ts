@@ -11,7 +11,8 @@ export interface Toga {
   on: boolean
   readonly robe: THREE.Mesh
   readonly cap: THREE.Object3D
-  tassel(side: Side): void
+  /** `part`: 0 masih di sisi seberang, 1 sudah di sisi itu. */
+  tassel(side: Side, part?: number): void
   /** Menyusun ulang jubah menurut pose sekarang. */
   update(): void
 }
@@ -24,6 +25,8 @@ const HEM = 1.72
 const TORSO_RINGS = 13, SKIRT_RINGS = 15, ARM_RINGS = 11
 /** Lengan jubah berakhir di sini; 1 di siku, 2 di pergelangan tangan. */
 const CUFF = 1.8
+/** Penutup pangkal lengan: letak dan lebar cincinnya; tanpa ini bahunya berlubang saat lengan terangkat. */
+const LID = [[-0.18, 0.1], [-0.16, 0.7]]
 /** Tepi atas jubah di atas pangkal leher. */
 const NECK = 0.03
 const SIDES = ['L', 'R'] as const
@@ -252,7 +255,7 @@ export function createToga(name: string, model: THREE.Object3D, object: THREE.Ob
 
   // --- Geometri: satu bidang badan, dan satu untuk tiap lengan ---
   const patches: Patch[] = [{ start: 0, rings: TORSO_RINGS + SKIRT_RINGS - 1, cols: COLS }]
-  for (const _ of SIDES) { const last = patches.at(-1)!; patches.push({ start: last.start + last.rings * (last.cols + 1), rings: ARM_RINGS, cols: ARM_COLS }) }
+  for (const _ of SIDES) { const last = patches.at(-1)!; patches.push({ start: last.start + last.rings * (last.cols + 1), rings: LID.length + ARM_RINGS, cols: ARM_COLS }) }
   const end = patches.at(-1)!, count = end.start + end.rings * (end.cols + 1)
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), index: number[] = []
   patches.forEach(({ start, rings, cols }, k) => {
@@ -358,8 +361,8 @@ export function createToga(name: string, model: THREE.Object3D, object: THREE.Ob
 
     sleeves.forEach((patch, i) => {
       const line = joints[2 + i], [upper, fore] = arms[i], out = i ? -1 : 1
-      for (let k = 0; k < ARM_RINGS; k++) {
-        const t = -0.12 + (k / (ARM_RINGS - 1)) * (CUFF + 0.12), wide = smooth(0.1, CUFF, t), r = shape.arm[k] + 0.02 + 0.062 * wide
+      for (let row = 0; row < patch.rings; row++) {
+        const k = Math.max(0, row - LID.length), [t, scale] = LID[row] ?? [-0.12 + (k / (ARM_RINGS - 1)) * (CUFF + 0.12), 1], wide = smooth(0.1, CUFF, t), r = shape.arm[k] + 0.02 + 0.062 * wide
         path(line, t, center, axis)
         // Arah acuan dibawa oleh tulangnya, supaya kainnya tidak terpuntir saat lengan turun.
         front.set(0, 0, 1).transformDirection(turned.multiplyMatrices(inverse, upper.matrixWorld).multiply(skeleton.boneInverses[skeleton.bones.indexOf(upper)]))
@@ -370,8 +373,8 @@ export function createToga(name: string, model: THREE.Object3D, object: THREE.Ob
         down.set(0, -1, 0).addScaledVector(axis, axis.y)
         center.addScaledVector(down, (r - shape.arm[k] - 0.012) * 0.85 * wide)
         for (let c = 0; c < ARM_COLS; c++) {
-          const angle = (c / ARM_COLS) * Math.PI * 2, reach = r + 0.006 * wide * Math.sin(angle * 7 + i)
-          put(patch, k, c, v.copy(center).addScaledVector(side, Math.sin(angle) * reach * out).addScaledVector(front, Math.cos(angle) * reach))
+          const angle = (c / ARM_COLS) * Math.PI * 2, reach = r * scale + 0.006 * wide * Math.sin(angle * 7 + i)
+          put(patch, row, c, v.copy(center).addScaledVector(side, Math.sin(angle) * reach * out).addScaledVector(front, Math.cos(angle) * reach))
         }
       }
       bend(patch)
@@ -389,7 +392,8 @@ export function createToga(name: string, model: THREE.Object3D, object: THREE.Ob
       body.geometry = next ? shape.body : bare
       if (next) { object.add(robe); skeleton.bones[headIndex].add(cap); update() } else { robe.removeFromParent(); cap.removeFromParent() }
     },
-    tassel(at) { tuft.rotation.y = at === 'kiri' ? -0.75 : Math.PI + 0.75 },
+    // Dari depan kiri ke depan kanan, lewat depan wajah.
+    tassel(at, part = 1) { tuft.rotation.y = -0.75 - (Math.PI - 1.5) * (at === 'kiri' ? 1 - part : part) },
   }
   toga.tassel('kiri')
   return toga

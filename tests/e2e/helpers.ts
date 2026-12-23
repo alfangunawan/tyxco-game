@@ -19,8 +19,8 @@ export async function begin(page: Page, name = 'Alfan') {
 export const settled = (page: Page) => expect.poll(() => evaluate(page, '__test.busy()'), { timeout: 40_000 }).toBe(false)
 
 /** Melanjutkan dari simpanan di misi `misi` bab `bab`. */
-export async function resume(page: Page, bab: number, misi: number, status: object = {}, pilihan = {}) {
-  const save = { versi: 1, nama: 'Budi', bab, misi, status: { nilai: [], energi: 80, uang: 500, relasi: 20, ...status }, pilihan }
+export async function resume(page: Page, bab: number, misi: number, status: object = {}, pilihan = {}, nama = 'Budi') {
+  const save = { versi: 1, nama, bab, misi, status: { nilai: [], energi: 80, uang: 500, relasi: 20, ...status }, pilihan }
   await page.addInitScript((text) => { if (!localStorage.getItem('simpanan')) localStorage.setItem('simpanan', text) }, JSON.stringify(save))
   await page.goto('/')
   await page.getByRole('button', { name: /^Lanjut/ }).click({ timeout: 60_000 })
@@ -54,3 +54,9 @@ export async function finishTalk(page: Page, pick = 1) {
   await expect(box).toBeHidden()
   return text
 }
+
+/** Pemain mengikuti barisan maba tiap frame dari dalam halaman, jadi tidak tertinggal saat komputernya sibuk. */
+export const followLine = (page: Page) => evaluate(page, `(() => {
+  const follow = () => { __test.keepUp(); if (__test.step() === 'main') requestAnimationFrame(follow) }
+  follow()
+})()`)

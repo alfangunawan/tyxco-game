@@ -35,7 +35,7 @@ export interface Character {
   loadRest(): Promise<void>
   /** Memakai atau melepas toga beserta topinya. */
   toga(on: boolean): void
-  tassel(side: Side): void
+  tassel(side: Side, part?: number): void
   /** Topi yang sedang dipakai. */
   readonly cap: THREE.Object3D | null
 }
@@ -229,7 +229,7 @@ export async function loadCharacter(name: string): Promise<Character> {
     },
     async loadRest() { learn(await loadClips(LATER)); pose() },
     toga(on) { if (on) gown ??= createToga(name, model, object); if (gown) gown.on = on },
-    tassel(side) { gown?.tassel(side) },
+    tassel(side, part) { gown?.tassel(side, part) },
     get cap() { return gown?.on ? gown.cap : null },
   }
   character.play('idle')

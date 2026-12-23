@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { begin, collectErrors, evaluate, finishTalk, resume, roam, settled, talkThrough } from './helpers.ts'
+import { begin, collectErrors, evaluate, finishTalk, resume, roam, settled, talkThrough, followLine } from './helpers.ts'
 
 test('simpanan rusak tetap bisa mulai baru', async ({ page }) => {
   const errors = collectErrors(page)
@@ -59,7 +59,8 @@ test('bab 1: dari kamar, ikut barisan, sampai bertemu Ario', async ({ page }) =>
   await page.waitForTimeout(300)
   await page.getByRole('button', { name: 'Lanjut' }).click()
   await evaluate(page, '__test.rush(12)')
-  await expect.poll(async () => { await evaluate(page, '__test.keepUp()'); return step() }, { timeout: 40_000, intervals: [60] }).toBe('ngobrol')
+  await followLine(page)
+  await expect.poll(step, { timeout: 40_000 }).toBe('ngobrol')
 
   // Selama ngobrol pemain diam, dan percakapan tidak menutupi tujuan.
   const met = await talkThrough(page, 1, async () => {

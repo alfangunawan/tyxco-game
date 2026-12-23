@@ -21,6 +21,8 @@ export function createVoice(mixer: Mixer) {
       last = line
       mixer.speak(id(line, nama))
     },
+    /** Lama rekaman baris itu (detik), atau 0 bila tidak ada. */
+    length(line: Baris, nama: string): number { const key = id(line, nama); return key ? known[key] : 0 },
     ahead(talk: Dialogue, nama: string) { mixer.ready(talk.ahead().flatMap((l) => id(l, nama) ?? [])) },
     stop() { last = null; mixer.speak(null) },
     /** Contoh untuk pengaturan suara. */

@@ -61,6 +61,27 @@ test.each(NAMES)('jubah %s membungkus badan di setiap pose', (name) => {
     expect(through, `${clip} ${part}`).toBeLessThan(0.02)
   }
 })
+test('jubah hanya terbuka di leher, bawah, dan kedua ujung lengan', () => {
+  const { toga, pose } = wearer('pemain')
+  toga.on = true
+  pose('clap', 0.4)
+  toga.update()
+  const { geometry } = toga.robe, at = geometry.getAttribute('position').array, index = geometry.index!.array, once = new Map<string, [string, string]>()
+  const key = (i: number) => [0, 1, 2].map((k) => Math.round(at[i * 3 + k] * 1e4)).join()
+  for (let k = 0; k < index.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]].map((e) => e.map((n) => key(index[k + n])))) {
+    if (a === b) continue
+    const id = [a, b].sort().join('|')
+    if (once.has(id)) once.delete(id); else once.set(id, [a, b])
+  }
+  const loops: string[][] = []
+  for (const [a, b] of once.values()) {
+    const joined = loops.filter((l) => l.includes(a) || l.includes(b))
+    for (const l of joined) loops.splice(loops.indexOf(l), 1)
+    loops.push([...new Set([...joined.flat(), a, b])])
+  }
+  const wide = loops.map((l) => new THREE.Box3().setFromPoints(l.map((s) => new THREE.Vector3(...s.split(',').map((n) => +n / 1e4) as [number, number, number]))).getSize(new THREE.Vector3()).length())
+  expect(wide.filter((d) => d > 0.05)).toHaveLength(4)
+})
 test('penonton beku: setiap kursi terisi sekali, paling banyak 30 panggilan gambar', () => {
   const people = NAMES.map((name) => { const w = wearer(name); w.pose('sit', 0.4); w.toga.on = true; return { object: w.object, cap: w.toga.cap } as unknown as Character })
   const seats = Array.from({ length: 60 }, (_, i) => ({ pos: [i % 10, Math.floor(i / 10)] as [number, number], heading: Math.PI })), group = createAudience(people, seats)

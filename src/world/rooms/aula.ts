@@ -151,14 +151,14 @@ export function createHall(paint: RoomPaint): Interior {
   for (const s of [-1, 1]) {
     b.box(b.plain, DARK, s * sx - w / 2 - 0.08, s * sx + w / 2 + 0.08, sy - h / 2 - 0.08, sy + h / 2 + 0.08, -15.5, -15.4)
     const board = page([''], w, h, look, 0.95)
-    if (board) { b.add(board, s * sx, sy, -15.39); boards.push(board) }
+    if (board) { board.name = 'layar'; b.add(board, s * sx, sy, -15.39); boards.push(board) }
   }
   const slide = (lines: string[]) => {
     const fresh = page(lines, w, h, look, 0.95)
     if (!fresh || !boards.length) return
     const next = fresh.material as THREE.MeshStandardMaterial
     ;(boards[0].material as THREE.MeshStandardMaterial).map?.dispose()
-    for (const { material } of boards) Object.assign(material, { map: next.map, emissiveMap: next.map })
+    for (const { material, userData } of boards) { Object.assign(material, { map: next.map, emissiveMap: next.map }); userData.lines = lines }
     next.dispose()
     fresh.geometry.dispose()
   }
