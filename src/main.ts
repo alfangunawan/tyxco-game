@@ -127,7 +127,10 @@ async function start() {
     ...lakes.map((l) => l.group),
   ]
   const registered = new Set<THREE.Material>()
-  const addToWorld = (object: THREE.Object3D) => {
+  /** Semua yang disembunyikan selagi pemain di dalam ruangan. */
+  const outdoors = new THREE.Group()
+  scene.add(outdoors)
+  const addToWorld = (object: THREE.Object3D, parent: THREE.Object3D = outdoors) => {
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       for (const m of [o.material].flat()) {
@@ -136,9 +139,9 @@ async function start() {
         view.register(m)
       }
     })
-    scene.add(object)
+    parent.add(object)
   }
-  world.forEach(addToWorld)
+  world.forEach((o) => addToWorld(o))
   const street = createSukabirus(map, shops, paint, plaster, addToWorld)
   addToWorld(street.group)
 
@@ -154,7 +157,17 @@ async function start() {
   const play = startScreen && await createPlay({
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
     free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
-    time: () => time, setTime, preloadSky: (t) => void sky.preload(t), add: addToWorld,
+    time: () => time, setTime, preloadSky: (t) => void sky.preload(t), add: (o) => addToWorld(o, scene),
+    indoors: (on) => { outdoors.visible = !on; sky.indoors(on) },
+    paint: async () => {
+      const [wall, floor, wood, cloth] = await Promise.all([
+        loadPbr('painted_plaster_wall', 2, 0xffffff), loadPbr('floor_tiles_06', 1.6, 0xc9c4b8), loadPbr('ash_veneer', 1, 0xffffff), loadPbr('cotton_jersey', 0.5, 0xffffff),
+      ])
+      for (const m of [wall, wood, cloth]) m.vertexColors = true
+      // Warna dinding dari cat; teksturnya hanya memberi timbul.
+      wall.map = null
+      return { wall, floor, wood, cloth }
+    },
   })
 
   // Tidak dibutuhkan di detik pertama, jadi tidak menahan tombol Mulai.

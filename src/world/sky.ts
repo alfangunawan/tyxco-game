@@ -52,6 +52,7 @@ export function createSky(view: View) {
   const fade = (opacity: number, seconds: number) =>
     veil.animate([{ opacity: getComputedStyle(veil).opacity }, { opacity }], { duration: seconds * 1000, fill: 'forwards' }).finished
 
+  let ambientLight = 1, indoors = 1
   const maps = new Map<TimeOfDay, Promise<SkyMap | null>>()
   const load = (t: TimeOfDay) => {
     if (!maps.has(t)) maps.set(t, loadHdr(HDR[t]))
@@ -59,7 +60,8 @@ export function createSky(view: View) {
   }
 
   function applySun(sun: Sun, exposure: number, ambient: number) {
-    scene.environmentIntensity = ambient
+    ambientLight = ambient
+    scene.environmentIntensity = ambient * indoors
     scene.fog = new THREE.Fog(sun.fog, 150, 1500)
     renderer.toneMappingExposure = exposure
     csm.lightDirection.copy(sun.direction)
@@ -103,6 +105,11 @@ export function createSky(view: View) {
 
   return {
     preload: load,
+    /** Di dalam ruangan cahaya langit jauh berkurang. */
+    indoors(on: boolean) {
+      indoors = on ? 0.7 : 1
+      scene.environmentIntensity = ambientLight * indoors
+    },
     /** Redupkan layar, ganti pencahayaan, lalu terangkan lagi. `seconds` 0 berarti langsung. `onApply` dipanggil saat gelap. */
     async set(t: TimeOfDay, seconds = 1.5, onApply?: () => void): Promise<void> {
       const map = await load(t)

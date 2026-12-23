@@ -78,6 +78,18 @@ export class Hud {
     this.bond.set(s.relasi)
   }
 
+  /** Menggelapkan layar selama `work` dikerjakan. */
+  async dark(work: () => Promise<void> | void): Promise<void> {
+    const veil = el('gelap')
+    this.root.append(veil)
+    await veil.animate([{ opacity: 0 }, { opacity: 1 }], 300).finished
+    veil.style.opacity = '1'
+    try { await work() } finally {
+      await veil.animate([{ opacity: 1 }, { opacity: 0 }], 400).finished
+      veil.remove()
+    }
+  }
+
   /** Menutup layar dengan judul bab sampai `until` selesai. */
   async chapterCard(title: string, subtitle: string, until: Promise<unknown>): Promise<void> {
     const card = el('kartu')

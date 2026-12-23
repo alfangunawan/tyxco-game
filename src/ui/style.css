@@ -39,3 +39,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .kartu { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0e1210; text-align: center; pointer-events: auto; }
 .kartu .judul { font-size: 44px; }
 @media (max-width: 1180px) { .dialog { bottom: 108px; } }
+.gelap { position: absolute; inset: 0; background: #000; opacity: 0; }
+.atribusi { z-index: 5; }
