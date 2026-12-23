@@ -137,6 +137,24 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
       },
     },
   },
+  8: {
+    warteg: {
+      with: SEMUA, script: {
+        mulai: { who: 'Danis', text: 'Meja ini kukasih nama. "Ruang sidang dua".', next: 'traktir' },
+        traktir: { who: 'Fadhlan', text: 'Uangmu habis, {nama}? Aku yang bayar. Calon sarjana jangan sampai lapar.', when: kosong, next: 'hitung' },
+        hitung: { who: 'Zharif', text: 'Delapan semester, enam ratus dua belas kali makan di sini. Aku punya datanya.', next: 'lapar' },
+        lapar: { who: 'Danis', text: 'Pantas. Baru enam ratus. Aku masih lapar.', laugh: true },
+      },
+    },
+    tanjakan: {
+      with: SEMUA, script: {
+        mulai: { who: 'Ario', text: 'Semester satu, naik ke sini aku ngos-ngosan. Sekarang juga. Konsisten.', next: 'traktir' },
+        traktir: { who: 'Ario', text: 'Dompetmu kosong? Aku yang bayar. Nanti gantian kalau udah kerja.', when: kosong, next: 'gambar' },
+        gambar: { who: 'Alifio', text: 'Pemandangan dari meja ini jadi kugambar. Butuh empat tahun.', next: 'bagus' },
+        bagus: { who: 'Fadhlan', text: 'Yang lama biasanya awet.' },
+      },
+    },
+  },
 }
 
 /** Obrolan untuk semester itu; sesudah bab terakhir memakai yang paling baru. */

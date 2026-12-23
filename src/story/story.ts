@@ -5,7 +5,7 @@ import { apply, type Effect, type Status } from './status.ts'
 
 export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang' | 'bangku'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas' | 'argumen'
+export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas' | 'argumen' | 'sidang'
 export const LECTURERS: CastId[] = ['ratna', 'hendra', 'surya']
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
@@ -16,14 +16,14 @@ export type Step = { when?: Condition } & (
   /** `ride`: teks tombol untuk ikut rombongan lewat transisi singkat. */
   | { kind: 'pergi'; to: PlaceId; text: string; ride?: string }
   | { kind: 'ambil'; at: PlaceId; text: string }
-  /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. */
-  | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
+  /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. `langsung`: mulai sendiri begitu gilirannya tiba. */
+  | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script; langsung?: boolean }
   /** Percakapan di HP, di mana pun pemain berada; `dari` nama kontaknya, tanpa itu grup circle. */
   | { kind: 'pesan'; dari?: string; text: string; script: Script }
   | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
-  /** `time`: suasana di potret, bila berbeda dari misinya. */
-  | { kind: 'potret'; at: PlaceId; time?: TimeOfDay })
+  /** `time`: suasana di potret, bila berbeda dari misinya. `sorak`: semua temannya bersorak. */
+  | { kind: 'potret'; at: PlaceId; time?: TimeOfDay; sorak?: boolean })
 /** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab; `or` menggantikan `at` bila syaratnya terpenuhi. */
 export interface Mission { name: string; at: PlaceId; or?: { when: Condition; at: PlaceId }; time: TimeOfDay; steps: Step[]; effect?: Effect }
 /** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */

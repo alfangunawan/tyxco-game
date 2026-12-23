@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { coret, detik, hasilPresentasi, jawab, lanjut, mulai, type Kuis, type Pertanyaan } from '../games/kuis.ts'
-import { PRESENTASI } from '../story/pertanyaan.ts'
+import { coret, detik, hasilPresentasi, hasilSidang, jawab, lanjut, mulai, type Kuis, type Pertanyaan } from '../games/kuis.ts'
+import { pilihPertanyaan, PRESENTASI, SIDANG } from '../story/pertanyaan.ts'
 import { KuisScreen, type Kata } from '../ui/kuis.ts'
 import { best, type GameContext, type MiniGame } from './minigame.ts'
 import { paused } from './session.ts'
@@ -16,7 +16,7 @@ interface Tugas {
   /** Isi layar proyektor di pertanyaan ke-`nomor`. */
   layar(nomor: number): string[]
 }
-const LAYAR = [
+const LAYAR_LOMBA = [
   ['ANTRE', 'Makan siang tanpa menunggu lama', 'Tim Tiga Orang'],
   ['Data', '12 warung', '2 minggu pencatatan'],
   ['Tampilan', 'Tombol besar, warna kontras', 'Terbaca di bawah matahari'],
@@ -31,7 +31,24 @@ export const LOMBA: Tugas = {
   },
   waktu: 15, daftar: () => PRESENTASI, bantuan: () => true,
   siap: ({ bantuan, ukm }) => [bantuan, ...(ukm === 'desain' ? ['desain'] : [])],
-  hasil: hasilPresentasi, layar: (nomor) => LAYAR[nomor],
+  hasil: hasilPresentasi, layar: (nomor) => LAYAR_LOMBA[nomor],
+}
+const LAYAR_SIDANG = [
+  ['Antre', 'Perkiraan antrean warung', 'untuk jam istirahat yang pendek'],
+  ['Data', '12 warung', '2 minggu pencatatan'],
+  ['Topik', 'Kenapa ini,', 'dan kenapa sekarang'],
+  ['Cakupan', 'Di mana dan kapan', 'aplikasi ini berguna'],
+  ['Uji coba', 'Dipakai di jalan', 'oleh orang yang lapar'],
+  ['Penutup', 'Terima kasih', ''],
+]
+export const UJIAN: Tugas = {
+  kata: {
+    nama: 'Sidang', bantuan: 'Ingat bab satumu: coret dua jawaban',
+    judul: (benar, semua) => (benar === semua ? 'Semua terjawab!' : `${benar} dari ${semua} terjawab`),
+    kalimat: (benar) => (benar >= 4 ? 'Ketiga penguji menutup berkasnya dengan tenang.' : 'Ada yang perlu dirapikan. Para penguji berunding sebentar.'),
+  },
+  waktu: 20, daftar: (memory, relasi) => pilihPertanyaan(SIDANG, memory, relasi), bantuan: ({ argumen }) => argumen === 'semua',
+  siap: () => [], hasil: hasilSidang, layar: (nomor) => LAYAR_SIDANG[nomor],
 }
 
 /** Penanya terlihat selama ini (detik) sebelum kamera berpindah ke pemain. */

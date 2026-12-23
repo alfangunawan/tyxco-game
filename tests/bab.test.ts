@@ -5,6 +5,7 @@ import { BAB4 } from '../src/story/bab4.ts'
 import { BAB5 } from '../src/story/bab5.ts'
 import { BAB6 } from '../src/story/bab6.ts'
 import { BAB7 } from '../src/story/bab7.ts'
+import { BAB8 } from '../src/story/bab8.ts'
 import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
@@ -118,6 +119,27 @@ test('bab 7: topik dan argumen diingat, danau malam bisa dibuka langsung, dan se
   expect([malam.mission!.name, malam.place, malam.mission!.time]).toEqual(['Danau malam', 'bangku', 'malam'])
   // Berdua saja dengan Fadhlan.
   expect(malam.people).toEqual(['fadhlan'])
+})
+test('setiap kombinasi pilihan selama delapan semester mencapai akhir', () => {
+  const all = playAll(CHAPTERS)
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(8)
+    expect(['lulus', 'revisi']).toContain(r.memory.sidang)
+  }
+  const last = all.map((r) => r.status.nilai[7])
+  expect(Math.min(...last)).toBeCloseTo(3.2)
+  expect(Math.max(...last)).toBeCloseTo(3.9)
+  const semua = all.map((r) => ipk(r.status)!)
+  expect(Math.max(...semua)).toBeGreaterThanOrEqual(3.51)
+  expect(Math.min(...semua)).toBeLessThan(3.51)
+}, 10_000)
+test('bab 8: di ruang sidang hanya ada penguji, dan kelima teman menunggu di luar', () => {
+  const orang = BAB8.missions[1].steps.flatMap((s) => (s.kind === 'ngobrol' ? [{ at: s.at, who: [s.who, ...s.with].sort() }] : []))
+  expect(orang).toEqual([
+    { at: 'sidang', who: ['hendra', 'ratna', 'surya'] }, { at: 'sidang', who: ['hendra', 'ratna', 'surya'] },
+    { at: 'tult', who: ['alifio', 'ario', 'danis', 'fadhlan', 'zharif'] },
+  ])
 })
 test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
   const text = JSON.stringify(BAB2)

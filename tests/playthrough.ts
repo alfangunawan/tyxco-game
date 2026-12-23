@@ -1,5 +1,5 @@
 import { hasilAngkut, hasilBerkas, hasilKelas, mulai } from '../src/games/antar.ts'
-import { hasilPresentasi } from '../src/games/kuis.ts'
+import { hasilPresentasi, hasilSidang } from '../src/games/kuis.ts'
 import { hasilArgumen, hasilPraktikum } from '../src/games/susun.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
 import { fresh, type Save } from '../src/story/save.ts'
@@ -31,6 +31,11 @@ const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
   },
   presentasi(story, pick) {
     const { nilai, ingat } = hasilPresentasi(pick(6))
+    for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
+    return { nilai }
+  },
+  sidang(story, pick) {
+    const { nilai, ingat } = hasilSidang(pick(7))
     for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
     return { nilai }
   },

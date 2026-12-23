@@ -69,3 +69,7 @@ export function detik(k: Kuis, dt: number): Kuis {
 /** Presentasi lomba: minimal empat dari lima. */
 export const juara = (benar: number) => (benar >= 4 ? 'menang' : 'kalah')
 export const hasilPresentasi = (benar: number) => ({ nilai: benar * 0.1, ingat: { lomba: juara(benar) } as Record<string, string> })
+
+/** Sidang selalu berakhir lulus; di bawah empat dari enam, dengan revisi kecil. */
+export const putusan = (benar: number) => (benar >= 4 ? 'lulus' : 'revisi')
+export const hasilSidang = (benar: number) => ({ nilai: benar * 0.1, ingat: { sidang: putusan(benar) } as Record<string, string> })

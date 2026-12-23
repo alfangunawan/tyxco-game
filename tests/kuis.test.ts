@@ -1,5 +1,5 @@
-import { batas, coret, detik, hasilPresentasi, jawab, JEDA, juara, lanjut, mulai, type Kuis } from '../src/games/kuis.ts'
-import { PRESENTASI } from '../src/story/pertanyaan.ts'
+import { batas, coret, detik, hasilPresentasi, hasilSidang, jawab, JEDA, juara, lanjut, mulai, putusan, type Kuis } from '../src/games/kuis.ts'
+import { pilihPertanyaan, PRESENTASI, SIDANG } from '../src/story/pertanyaan.ts'
 import { LECTURERS } from '../src/story/story.ts'
 
 const k = mulai(PRESENTASI, 15, true), { benar } = PRESENTASI[0], salah = (benar + 1) % 4
@@ -60,4 +60,31 @@ test('pertanyaan presentasi sah dan letak jawabannya tidak bisa ditebak', () => 
   // Jawaban benar bukan selalu yang paling panjang.
   expect(PRESENTASI.every((p) => p.jawaban[p.benar].length === Math.max(...p.jawaban.map((j) => j.length)))).toBe(false)
   for (const jenis of ['desain', 'data']) expect(PRESENTASI.filter((p) => p.jenis === jenis)).toHaveLength(2)
+})
+
+test('setiap gabungan ingatan memberi tepat enam pertanyaan', () => {
+  for (const topik of ['tetap', 'sempit']) for (const berkas of ['tepat', 'telat']) expect(pilihPertanyaan(SIDANG, { topik, berkas }, 20)).toHaveLength(6)
+})
+test('dua pertanyaan sidang mengikuti pilihan bab 7, dan satu dari Pak Surya mengingat berkasnya', () => {
+  const pilih = (topik: string, berkas: string) => pilihPertanyaan(SIDANG, { topik, berkas }, 20)
+  const beda = (a: typeof SIDANG, b: typeof SIDANG) => a.filter((p) => !b.includes(p))
+  expect(beda(pilih('tetap', 'tepat'), pilih('sempit', 'tepat'))).toHaveLength(2)
+  expect(beda(pilih('tetap', 'tepat'), pilih('tetap', 'telat')).map((p) => p.who)).toEqual(['surya'])
+  expect(new Set(pilih('tetap', 'tepat').map((p) => p.who))).toEqual(new Set(LECTURERS))
+})
+test('sidang selalu berakhir lulus', () => {
+  expect([0, 3, 4, 6].map(putusan)).toEqual(['revisi', 'revisi', 'lulus', 'lulus'])
+  expect(hasilSidang(6)).toEqual({ nilai: expect.closeTo(0.6), ingat: { sidang: 'lulus' } })
+})
+test('pertanyaan sidang sah dan letak jawabannya tidak bisa ditebak', () => {
+  for (const p of SIDANG) {
+    expect(new Set(p.jawaban).size).toBe(4)
+    expect(p.jawaban[p.benar]).toBeDefined()
+    expect(LECTURERS).toContain(p.who)
+  }
+  for (const topik of ['tetap', 'sempit']) for (const berkas of ['tepat', 'telat']) {
+    const enam = pilihPertanyaan(SIDANG, { topik, berkas }, 20)
+    expect(new Set(enam.map((p) => p.benar)).size).toBeGreaterThanOrEqual(3)
+    expect(enam.every((p) => p.jawaban[p.benar].length === Math.max(...p.jawaban.map((j) => j.length)))).toBe(false)
+  }
 })

@@ -11,7 +11,7 @@ import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, WALK_SPEED } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride } from './player/riding.ts'
 import { ANGKUT, BERKAS, createAntar, KELAS } from './play/antar.ts'
-import { createKuis, LOMBA } from './play/kuis.ts'
+import { createKuis, LOMBA, UJIAN } from './play/kuis.ts'
 import { createBarisan } from './play/barisan.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
@@ -24,7 +24,7 @@ import { Dialogue, type Script } from './story/dialogue.ts'
 import { menu as mealAt, type ShopId } from './story/makan.ts'
 import { addPhoto, fresh, store } from './story/save.ts'
 import { MEAL_PRICE, type Effect } from './story/status.ts'
-import { FRIENDS, LECTURERS, motorOpen, Story, type CastId, type GameId, type PlaceId } from './story/story.ts'
+import { FRIENDS, LECTURERS, motorOpen, Story, type CastId, type GameId, type PlaceId, type Step } from './story/story.ts'
 import { PhoneScreen } from './ui/hp.ts'
 import { PauseMenu } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
@@ -183,8 +183,8 @@ export async function createPlay(world: World): Promise<Play> {
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context, PRAKTIKUM), argumen = createSusun(context, SKRIPSI), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), berkas = createAntar(context, BERKAS)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas, argumen }
+  const barisan = createBarisan(context), praktikum = createSusun(context, PRAKTIKUM), argumen = createSusun(context, SKRIPSI), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), sidang = createKuis(context, UJIAN), berkas = createAntar(context, BERKAS)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas, argumen, sidang }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -205,7 +205,7 @@ export async function createPlay(world: World): Promise<Play> {
     stage(false)
     setOff()
     // Obrolan di meja yang sama, atau di ruang sidang, mulai sendiri.
-    if (s?.kind === 'ngobrol' && (g.seat || (g.room === 'sidang' && s.at === 'sidang'))) {
+    if (s?.kind === 'ngobrol' && (s.langsung || g.seat || (g.room === 'sidang' && s.at === 'sidang'))) {
       await hold(g, () => new Promise((done) => setTimeout(done, PAUSE)))
       startTalk()
     }
@@ -215,13 +215,13 @@ export async function createPlay(world: World): Promise<Play> {
       await travel(async () => { await setTime(s.time, 0); await places.arrive(s.to); stopGames(); g.story.finish() })
       await (g.story.chapter === chapter ? begin() : openChapter())
     } else if (s?.kind === 'main') await (g.active = games[s.game]).start()
-    else if (s?.kind === 'potret') await portrait(s.at, s.time)
+    else if (s?.kind === 'potret') await portrait(s)
   }
   /** Kartu bab menutupi layar selama teman dan ruangan dimuat. */
   const openChapter = async () => {
     const { mission, chapter } = g.story
     await hold(g, () => hud.chapterCard(
-      chapter?.title ?? `Bersambung ke semester ${CHAPTERS.length + 1}`,
+      chapter?.title ?? 'Bersambung ke hari wisuda',
       chapter ? `Semester ${chapter.semester}` : 'Kampusnya bebas dijelajahi. Motormu siap dipakai.',
       (async () => {
         await cast.load([...FRIENDS, ...g.story.people])
@@ -238,7 +238,7 @@ export async function createPlay(world: World): Promise<Play> {
   }
 
   /** Berjajar menghadap kamera, lalu dipotret. Di warung, di depan papan namanya. */
-  const portrait = (place: PlaceId, time = world.time()) => hold(g, async () => {
+  const portrait = ({ at: place, time = world.time(), sorak }: Extract<Step, { kind: 'potret' }>) => hold(g, async () => {
     const line = [...FRIENDS], shop = shopOf(place)
     await hud.dark(async () => {
       if (g.riding) getOff()
@@ -250,7 +250,7 @@ export async function createPlay(world: World): Promise<Play> {
       const at = (side: number, out: number): P2 => [cx + fz * (side + shift) + fx * (out + ahead), cz - fx * (side + shift) + fz * (out + ahead)]
       line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
       put(at(0, 0), facing)
-      cast.mood = new Map([['danis', 'laugh'], ['ario', 'laugh']])
+      cast.mood = new Map(sorak ? FRIENDS.map((id, i) => [id, i % 2 ? 'laugh' : 'cheer']) : [['danis', 'laugh'], ['ario', 'laugh']])
       const eye = at(from, back), look = at(aim, 0)
       g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
     })
@@ -449,6 +449,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi, sidang }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

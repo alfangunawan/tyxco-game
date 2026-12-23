@@ -1,4 +1,5 @@
 import type { Pertanyaan } from '../games/kuis.ts'
+import { check, type Condition } from './dialogue.ts'
 import type { CastId } from './story.ts'
 
 /** Nama yang tampil di layar. */
@@ -33,3 +34,50 @@ export const PRESENTASI: Pertanyaan[] = [
     jawaban: ['Belum ada yang mencoba, kami percaya diri', 'Ario, lalu kami tambah lagu pembuka yang panjang sekali', 'Danis, lalu foto lauknya ditambah', 'Fadhlan, lalu semua tulisannya dihapus'],
   },
 ]
+
+const TETAP: Condition = { key: 'topik', is: 'tetap' }, SEMPIT: Condition = { key: 'topik', is: 'sempit' }
+const PELAJARAN = 'Orang perlu tahu keadaan tujuannya sebelum berangkat'
+
+/** Sidang tugas akhir. Jawabannya ada di bab satu yang disusun pemain, atau di kejadian bab-bab sebelumnya. */
+export const SIDANG: Pertanyaan[] = [
+  {
+    who: 'ratna', text: 'Sebelum teknisnya: kenapa antrean warung layak jadi tugas akhir?', benar: 1,
+    jawaban: ['Karena semua orang pasti pernah lapar', 'Istirahat cuma satu jam, dan banyak yang habis buat mengantre', 'Karena kolom judulnya tidak boleh dikosongkan, Bu', 'Supaya teman saya punya alasan makan lagi'],
+  },
+  {
+    who: 'hendra', text: 'Dari mana kamu tahu catatannya tidak ngawur?', benar: 3, jenis: 'data',
+    jawaban: ['Tabelnya rapi sekali, Pak', 'Dicatat satu orang yang sangat yakin dengan dirinya sendiri', 'Angka yang aneh kami hapus', 'Tiap antrean dicatat dua orang, lalu dicocokkan'],
+  },
+  {
+    who: 'ratna', text: 'Waktu saya kembalikan, topiknya tetap kamu pertahankan. Kenapa tidak ganti saja?', benar: 0, when: TETAP,
+    jawaban: ['Masalahnya nyata; yang kurang waktu itu penjelasan saya', 'Gengsi, Bu', 'Sampulnya telanjur jadi, dan sayang kalau hurufnya diganti lagi', 'Topik lain sudah diambil orang'],
+  },
+  {
+    who: 'ratna', text: 'Topiknya kamu persempit jadi jam makan siang. Kenapa bukan seharian?', benar: 2, when: SEMPIT,
+    jawaban: ['Sesudah itu saya biasanya tidur siang', 'Biar tugas akhirnya tipis', 'Kebanyakan warung cuma penuh di jam dua belas', 'Makan malam itu urusan pribadi masing-masing mahasiswa, Bu'],
+  },
+  {
+    who: 'hendra', text: 'Cakupanmu seluas kampus. Kalau warungnya bertambah, bagaimana?', benar: 2, when: TETAP,
+    jawaban: ['Saya ikut senang, Pak', 'Warung barunya kami minta tutup dulu sampai sidangnya selesai', 'Tinggal tambah pencatat; cara hitungnya tetap sama', 'Aplikasinya pura-pura tidak lihat'],
+  },
+  {
+    who: 'hendra', text: 'Cuma Sukabirus. Berguna tidak untuk daerah lain?', benar: 0, when: SEMPIT,
+    jawaban: ['Cara hitungnya sama, tinggal mencatat warung di sana', 'Berguna, asal semua orangnya mau pindah ke Sukabirus', 'Daerah lain jarang lapar', 'Angkanya disalin saja, pasti mirip'],
+  },
+  {
+    who: 'surya', text: 'Dulu tiga berkas saya kamu antar tepat waktu. Apa hubungannya dengan aplikasi ini?', benar: 3, when: { key: 'berkas', is: 'tepat' },
+    jawaban: ['Motor lebih penting daripada data', 'Tidak ada, tapi terima kasih sudah diingat', 'Helm itu bagian dari metodologi penelitian, Pak', PELAJARAN],
+  },
+  {
+    who: 'surya', text: 'Dulu berkas saya sampai setelah loketnya tutup. Apa hubungannya dengan aplikasi ini?', benar: 3, when: { key: 'berkas', is: 'telat' },
+    jawaban: ['Loketnya yang kecepetan, Pak', 'Kejadian itu sudah saya hapus dari ingatan', 'Berkas sebaiknya dikirim minggu depannya saja, waktu loketnya sepi', PELAJARAN],
+  },
+  {
+    who: 'surya', text: 'Terakhir. Apa untungnya buat warungnya sendiri?', benar: 1,
+    jawaban: ['Aplikasinya gratis, siapa yang menolak', 'Pembelinya terbagi, jadi warungnya ramai lebih lama', 'Warungnya bisa tutup, lalu yang masak ikut mengantre di warung sebelah', 'Yang masak jadi terkenal'],
+  },
+]
+
+/** Pertanyaan yang syaratnya terpenuhi, dengan urutan tetap. */
+export const pilihPertanyaan = (daftar: Pertanyaan[], memory: Record<string, string>, relasi: number): Pertanyaan[] =>
+  daftar.filter((p) => !p.when || check(p.when, relasi, memory))
