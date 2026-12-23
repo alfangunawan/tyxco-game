@@ -71,7 +71,7 @@ export function createView(canvas: HTMLCanvasElement, settings: QualitySettings)
       const shadows = material.onBeforeCompile
       material.onBeforeCompile = (shader, r) => { own.call(material, shader, r); shadows.call(material, shader, r) }
       // Tanpa kunci ini, material dengan sisipan shader berbeda dianggap sama oleh Three.js.
-      material.customProgramCacheKey = () => own.toString()
+      material.customProgramCacheKey = () => `${own}|${material.userData.variant ?? ''}`
     },
     render(dt) {
       elapsed += dt

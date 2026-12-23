@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Water as ReflectiveWater } from 'three/addons/objects/Water.js'
-import type { P2, Water } from '../map/types.ts'
-import { oriented } from './buildings.ts'
+import type { Water } from '../map/types.ts'
+import { band, bankRing, oriented } from './shapes.ts'
 import { sunFor, type TimeOfDay } from './sky.ts'
 
 const SURFACE = -0.4
@@ -36,40 +36,9 @@ export function waveNormals(size: number): THREE.DataTexture {
   return texture
 }
 
-/** Cincin yang digeser keluar sejauh `offset` meter. */
-export function bankRing(input: P2[], offset: number): P2[] {
-  const ring = oriented(input)
-  return ring.map(([x, z], i) => {
-    const [px, pz] = ring[(i - 1 + ring.length) % ring.length], [nx, nz] = ring[(i + 1) % ring.length]
-    const l1 = Math.hypot(x - px, z - pz), l2 = Math.hypot(nx - x, nz - z)
-    const a = [(z - pz) / l1, -(x - px) / l1], b = [(nz - z) / l2, -(nx - x) / l2]
-    const k = offset / Math.max(0.4, 1 + a[0] * b[0] + a[1] * b[1])
-    return [x + (a[0] + b[0]) * k, z + (a[1] + b[1]) * k]
-  })
-}
-
-/** Pita tertutup di antara dua cincin pada ketinggian masing-masing. */
-function band(inner: P2[], y1: number, outer: P2[], y2: number): THREE.BufferGeometry {
-  const position: number[] = [], uv: number[] = [], index: number[] = []
-  const width = Math.hypot(outer[0][0] - inner[0][0], outer[0][1] - inner[0][1], y2 - y1)
-  let along = 0
-  for (let i = 0; i <= inner.length; i++) {
-    const a = inner[i % inner.length], b = outer[i % inner.length]
-    if (i) along += Math.hypot(a[0] - inner[i - 1][0], a[1] - inner[i - 1][1])
-    position.push(a[0], y1, a[1], b[0], y2, b[1])
-    uv.push(along, 0, along, width)
-    if (i) { const k = i * 2; index.push(k - 2, k, k - 1, k - 1, k, k + 1) }
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  g.setIndex(index)
-  g.computeVertexNormals()
-  return g
-}
-
 /** `reflection` 0 berarti air polos tanpa pantulan, untuk perairan yang jauh. */
-export function createLake(w: Water, reflection: number) {
+export function createLake(w: Water, reflection: number, bankMaterial: THREE.Material = new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 })) {
+  bankMaterial.side = THREE.DoubleSide
   const ring = oriented(w.ring)
   const group = new THREE.Group()
   const surface = new THREE.ShapeGeometry(new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))))
@@ -90,10 +59,10 @@ export function createLake(w: Water, reflection: number) {
   mesh.position.y = SURFACE
   group.add(mesh)
 
-  const rim = bankRing(ring, BANK_WIDTH), foot = bankRing(ring, BANK_WIDTH + 0.05)
+  const rim = bankRing(ring, BANK_WIDTH), foot = bankRing(ring, BANK_WIDTH + 0.3)
   const bank = new THREE.Mesh(
-    mergeGeometries([band(ring, SURFACE - 0.6, ring, 0.12), band(ring, 0.12, rim, 0.12), band(rim, 0.12, foot, -0.1)]),
-    new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95, side: THREE.DoubleSide }),
+    mergeGeometries([band(ring, SURFACE - 0.6, ring, 0.12), band(ring, 0.12, rim, 0.12), band(rim, 0.12, foot, -0.02)]),
+    bankMaterial,
   )
   bank.name = 'tepi'
   bank.receiveShadow = true

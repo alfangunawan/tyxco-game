@@ -1,4 +1,4 @@
-import { buildBuildings, extrude } from '../src/world/buildings.ts'
+import { buildBuildings, extrude, hipRoof } from '../src/world/buildings.ts'
 import type { Building } from '../src/map/types.ts'
 
 const box: Building = { id: 1, kind: 'yes', levels: 2, height: 7, ring: [[0, 0], [10, 0], [10, 10], [0, 10]] }
@@ -25,5 +25,16 @@ test('ekstrusi setinggi bangunan, dinding dan atap menghadap luar untuk kedua ar
 })
 test('bangunan yang dilewati tidak digambar', () => {
   expect(buildBuildings([box], new Set([1])).children).toHaveLength(0)
-  expect(buildBuildings([box], new Set()).children).toHaveLength(1)
+  expect(buildBuildings([box], new Set()).children.length).toBeGreaterThan(0)
+})
+test('atap limas menghadap ke atas, menutup denah, dan lebih tinggi dari dinding', () => {
+  for (const ring of [box.ring, [...box.ring].reverse()]) {
+    const g = hipRoof({ ...box, ring })!
+    g.computeBoundingBox()
+    expect(g.boundingBox!.min.x).toBeLessThan(0)
+    expect(g.boundingBox!.max.x).toBeGreaterThan(10)
+    expect(g.boundingBox!.max.y).toBeGreaterThan(8)
+    const n = g.getAttribute('normal')
+    for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThan(0)
+  }
 })

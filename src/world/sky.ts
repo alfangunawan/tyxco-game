@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
+import { loadHdr, type SkyMap } from '../core/assets.ts'
 import type { View } from '../core/renderer.ts'
 
 export type TimeOfDay = 'siang' | 'sore'
@@ -28,6 +29,13 @@ const LOOK: Record<TimeOfDay, { turbidity: number; rayleigh: number; exposure: n
   sore: { turbidity: 7, rayleigh: 2.2, exposure: 0.85, ambient: 0.35 },
 }
 
+const HDR: Record<TimeOfDay, string> = { siang: 'kloofendal_48d_partly_cloudy_puresky', sore: 'belfast_sunset_puresky' }
+/** Setelan khusus langit HDR. */
+const HDR_LOOK: Record<TimeOfDay, { exposure: number; ambient: number }> = {
+  siang: { exposure: 1, ambient: 1.35 },
+  sore: { exposure: 1.1, ambient: 0.9 },
+}
+
 export function createSky(view: View) {
   const { scene, renderer, csm } = view
   const sky = new Sky()
@@ -44,8 +52,34 @@ export function createSky(view: View) {
   const fade = (opacity: number, seconds: number) =>
     veil.animate([{ opacity: getComputedStyle(veil).opacity }, { opacity }], { duration: seconds * 1000, fill: 'forwards' }).finished
 
-  function apply(t: TimeOfDay) {
+  const maps = new Map<TimeOfDay, Promise<SkyMap | null>>()
+  const load = (t: TimeOfDay) => {
+    if (!maps.has(t)) maps.set(t, loadHdr(HDR[t]))
+    return maps.get(t)!
+  }
+
+  function applySun(sun: Sun, exposure: number, ambient: number) {
+    scene.environmentIntensity = ambient
+    scene.fog = new THREE.Fog(sun.fog, 150, 1500)
+    renderer.toneMappingExposure = exposure
+    csm.lightDirection.copy(sun.direction)
+    for (const light of csm.lights) { light.color.set(sun.color); light.intensity = sun.intensity }
+  }
+
+  function apply(t: TimeOfDay, map: SkyMap | null) {
     const sun = sunFor(t), look = LOOK[t], u = sky.material.uniforms
+    sky.visible = !map
+    if (map) {
+      // Putar foto langit supaya mataharinya searah dengan lampu matahari.
+      const azimuth = Math.atan2(-sun.direction.z, -sun.direction.x)
+      const turn = azimuth - (map.sunAzimuth - Math.PI)
+      scene.background = scene.environment = map.texture
+      scene.backgroundRotation.set(0, -turn, 0)
+      scene.environmentRotation.set(0, -turn, 0)
+      return applySun(sun, HDR_LOOK[t].exposure, HDR_LOOK[t].ambient)
+    }
+    scene.background = null
+    scene.environmentRotation.set(0, 0, 0)
     u.sunPosition.value.copy(sun.direction).negate()
     u.turbidity.value = look.turbidity
     u.rayleigh.value = look.rayleigh
@@ -63,19 +97,17 @@ export function createSky(view: View) {
     u.showSunDisc.value = 1
 
     scene.environment = environment.texture
-    scene.environmentIntensity = look.ambient
-    scene.fog = new THREE.Fog(sun.fog, 150, 1500)
-    renderer.toneMappingExposure = look.exposure
-    csm.lightDirection.copy(sun.direction)
-    for (const light of csm.lights) { light.color.set(sun.color); light.intensity = sun.intensity }
+    applySun(sun, look.exposure, look.ambient)
   }
 
   return {
+    preload: load,
     /** Redupkan layar, ganti pencahayaan, lalu terangkan lagi. `seconds` 0 berarti langsung. */
     async set(t: TimeOfDay, seconds = 1.5): Promise<void> {
-      if (!seconds) return apply(t)
+      const map = await load(t)
+      if (!seconds) return apply(t, map)
       await fade(1, seconds / 2)
-      apply(t)
+      apply(t, map)
       await fade(0, seconds / 2)
     },
   }

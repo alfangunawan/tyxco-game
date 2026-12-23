@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { bankRing, waveNormals } from '../src/world/lake.ts'
+import { waveNormals } from '../src/world/lake.ts'
+import { bankRing } from '../src/world/shapes.ts'
 import { buildGround } from '../src/world/ground.ts'
 import type { P2 } from '../src/map/types.ts'
 

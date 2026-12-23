@@ -32,13 +32,21 @@ export function ribbon(line: P2[], width: number, y: number): THREE.BufferGeomet
   return g
 }
 
-export function buildGround(map: MapData): THREE.Group {
+export interface GroundMaterials { grass: THREE.Material; asphalt: THREE.Material; paving: THREE.Material }
+
+const plain = (): GroundMaterials => ({
+  grass: new THREE.MeshStandardMaterial({ color: 0x6d7a4a, roughness: 1 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: 0.95 }),
+  paving: new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.95 }),
+})
+
+export function buildGround(map: MapData, materials: GroundMaterials = plain()): THREE.Group {
   const group = new THREE.Group()
   const s = HALF_SIZE
   const outline = new THREE.Shape([[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, y]) => new THREE.Vector2(x, y)))
   outline.holes = map.water.map((w) => new THREE.Path(w.ring.map(([x, z]) => new THREE.Vector2(x, -z))))
   const plane = new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2)
-  const grass = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ color: 0x6d7a4a, roughness: 1 }))
+  const grass = new THREE.Mesh(plane, materials.grass)
   grass.name = 'tanah'
   grass.receiveShadow = true
   group.add(grass)
@@ -48,14 +56,17 @@ export function buildGround(map: MapData): THREE.Group {
       .flatMap((r) => {
         const y = 0.02 * (1 + Math.max(0, LAYERS.indexOf(r.kind)))
         // Ujung membulat menutup celah di pertemuan dua jalan.
-        const caps = [r.line[0], r.line.at(-1)!].map(([x, z]) =>
-          new THREE.CircleGeometry(r.width / 2, 14).rotateX(-Math.PI / 2).translate(x, y, z))
+        const caps = [r.line[0], r.line.at(-1)!].map(([x, z]) => {
+          const cap = new THREE.CircleGeometry(r.width / 2, 14).rotateX(-Math.PI / 2).translate(x, y, z)
+          const uv = cap.getAttribute('uv')
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r.width, uv.getY(i) * r.width)
+          return cap
+        })
         return [ribbon(r.line, r.width, y), ...caps]
       })
     if (!parts.length) continue
-    const material = new THREE.MeshStandardMaterial({
-      color: paved ? 0x9a958c : 0x4a4a4c, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    })
+    const material = paved ? materials.paving : materials.asphalt
+    Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     const mesh = new THREE.Mesh(mergeGeometries(parts), material)
     mesh.name = paved ? 'trotoar' : 'aspal'
     mesh.receiveShadow = true

@@ -1,0 +1,79 @@
+import { execFile } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { promisify } from 'node:util'
+
+// Hanya aset yang disetujui pemilik. Menambah aset baru harus lewat izinnya lagi.
+const RAW = 'data/assets', OUT = 'public/assets'
+const HEADERS = { 'User-Agent': 'asset-fetch/1.0' }
+const ROCKETBOX = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets'
+const run = promisify(execFile)
+
+interface Item { url: string; raw: string; out: string; size?: number; width?: number }
+const items: Item[] = []
+
+for (const [name, avatar, code] of [['pemain', 'Male_Adult_17', 'm022'], ['ario', 'Male_Adult_10', 'm024']]) {
+  const base = `${ROCKETBOX}/Avatars/Adults/${avatar}`
+  items.push({ url: `${base}/Export/${avatar}.fbx`, raw: `${name}/model.fbx`, out: `karakter/${name}/model.fbx` })
+  const parts = ['body_color', 'body_normal', 'head_color', 'head_normal', ...(name === 'ario' ? ['opacity_color'] : [])]
+  for (const part of parts) {
+    items.push({
+      url: `${base}/Textures/${code}_${part}.tga`, raw: `${name}/${part}.tga`,
+      out: `karakter/${name}/${part}.${part === 'opacity_color' ? 'png' : 'jpg'}`, width: part.endsWith('normal') ? 1024 : 2048,
+    })
+  }
+}
+for (const [name, folder, file] of [
+  ['idle', 'static', 'm_idle_breathe_01'], ['talk', 'static', 'm_gestic_talk_neutral_01'], ['wave', 'static', 'm_wave_01'],
+  ['walk', 'xy', 'm_walk_neutral'], ['run', 'xy', 'm_run_neutral'],
+]) {
+  items.push({ url: `${ROCKETBOX}/Animations/all_animations_max_motextr_${folder}/${file}.max.fbx`, raw: `gerak/${name}.fbx`, out: `gerak/${name}.fbx` })
+}
+
+type Files = Record<string, Record<string, Record<string, { url: string; size: number; include?: Record<string, { url: string; size: number }> }>>>
+const polyhaven = async (id: string): Promise<Files> => {
+  const res = await fetch(`https://api.polyhaven.com/files/${id}`, { headers: HEADERS })
+  if (!res.ok) throw new Error(`Poly Haven ${id}: ${res.status}`)
+  return res.json() as Promise<Files>
+}
+const textures = ['asphalt_02', 'grass_ground', 'concrete_pavers_02', 'concrete_wall_006', 'clay_roof_tiles_02']
+await Promise.all(textures.map(async (id) => {
+  const files = await polyhaven(id)
+  for (const [kind, short] of [['Diffuse', 'diff'], ['nor_gl', 'nor'], ['arm', 'arm']]) {
+    const { url, size } = files[kind]['1k'].jpg
+    items.push({ url, size, raw: `${id}_${short}.jpg`, out: `tekstur/${id}_${short}.jpg` })
+  }
+}))
+for (const id of ['kloofendal_48d_partly_cloudy_puresky', 'belfast_sunset_puresky']) {
+  const { url, size } = (await polyhaven(id)).hdri['2k'].hdr
+  items.push({ url, size, raw: `${id}.hdr`, out: `langit/${id}.hdr` })
+}
+const grass = (await polyhaven('grass_medium_01')).gltf['1k'].gltf
+items.push({ url: grass.url, size: grass.size, raw: 'rumput/rumput.gltf', out: 'rumput/rumput.gltf' })
+for (const [path, file] of Object.entries(grass.include ?? {})) {
+  items.push({ ...file, raw: `rumput/${path}`, out: `rumput/${path}` })
+}
+
+let total = 0
+async function handle(item: Item) {
+  const raw = `${RAW}/${item.raw}`, out = `${OUT}/${item.out}`
+  if (!existsSync(raw)) {
+    const res = await fetch(item.url, { headers: HEADERS })
+    if (!res.ok) throw new Error(`${item.url}: ${res.status}`)
+    const body = Buffer.from(await res.arrayBuffer())
+    const expected = item.size ?? Number(res.headers.get('content-length'))
+    if (!body.length || (item.size && body.length !== expected)) throw new Error(`${item.raw}: ukuran ${body.length}, seharusnya ${expected}`)
+    mkdirSync(dirname(raw), { recursive: true })
+    writeFileSync(raw, body)
+  }
+  total += statSync(raw).size
+  mkdirSync(dirname(out), { recursive: true })
+  if (item.width) {
+    await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-vf', `scale='min(${item.width},iw)':-1`, '-q:v', '3', out])
+  } else {
+    copyFileSync(raw, out)
+  }
+}
+const queue = [...items]
+await Promise.all(Array.from({ length: 6 }, async () => { for (let i; (i = queue.shift()); ) await handle(i) }))
+console.log(`${items.length} berkas, unduhan mentah ${(total / 1e6).toFixed(0)} MB`)
