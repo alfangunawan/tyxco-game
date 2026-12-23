@@ -142,7 +142,7 @@ Di semua ending keenamnya wisuda pada hari yang sama dan memakai toga. Tidak ada
 
 ## 8. Antarmuka
 
-Semua teks berbahasa Indonesia santai, tanpa pengisi suara. Musik dan suara lingkungan berlisensi gratis.
+Semua teks berbahasa Indonesia santai. Percakapan dibacakan dengan suara buatan Google AI Studio, begitu pula musiknya; keduanya dibuat sekali di laptop dan disimpan sebagai berkas. **[kamu, 24 Desember 2026]** Suara lingkungan berlisensi gratis.
 
 ```
 ┌──────────────────────────────────────────────┐
