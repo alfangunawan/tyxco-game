@@ -12,7 +12,7 @@ export function benchResult(frames: number[]): BenchResult {
 export const BENCH_SPOTS: [string, number, number][] = [
   ['tokong-nanas', -90, -30], ['danau-galau', 45, -185], ['asrama', -315, -470], ['sukabirus', -140, 490],
 ]
-const SECONDS_PER_SPOT = 7.5
+const SECONDS_PER_SPOT = 4
 
 /** Berputar 360 derajat di tiap titik uji. Mengembalikan true bila sudah selesai. */
 export class Bench {

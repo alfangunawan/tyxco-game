@@ -34,7 +34,10 @@ export function ribbon(line: P2[], width: number, y: number): THREE.BufferGeomet
 
 export function buildGround(map: MapData): THREE.Group {
   const group = new THREE.Group()
-  const plane = new THREE.PlaneGeometry(HALF_SIZE * 2, HALF_SIZE * 2).rotateX(-Math.PI / 2)
+  const s = HALF_SIZE
+  const outline = new THREE.Shape([[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, y]) => new THREE.Vector2(x, y)))
+  outline.holes = map.water.map((w) => new THREE.Path(w.ring.map(([x, z]) => new THREE.Vector2(x, -z))))
+  const plane = new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2)
   const grass = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ color: 0x6d7a4a, roughness: 1 }))
   grass.name = 'tanah'
   grass.receiveShadow = true
@@ -42,7 +45,13 @@ export function buildGround(map: MapData): THREE.Group {
 
   for (const paved of [true, false]) {
     const parts = map.roads.filter((r) => PAVED.has(r.kind) === paved)
-      .map((r) => ribbon(r.line, r.width, 0.02 * (1 + Math.max(0, LAYERS.indexOf(r.kind)))))
+      .flatMap((r) => {
+        const y = 0.02 * (1 + Math.max(0, LAYERS.indexOf(r.kind)))
+        // Ujung membulat menutup celah di pertemuan dua jalan.
+        const caps = [r.line[0], r.line.at(-1)!].map(([x, z]) =>
+          new THREE.CircleGeometry(r.width / 2, 14).rotateX(-Math.PI / 2).translate(x, y, z))
+        return [ribbon(r.line, r.width, y), ...caps]
+      })
     if (!parts.length) continue
     const material = new THREE.MeshStandardMaterial({
       color: paved ? 0x9a958c : 0x4a4a4c, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,

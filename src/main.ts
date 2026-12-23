@@ -7,8 +7,10 @@ import type { MapData } from './map/types.ts'
 import { Hud } from './ui/hud.ts'
 import { buildBuildings } from './world/buildings.ts'
 import { buildGround } from './world/ground.ts'
-import { createSky } from './world/sky.ts'
+import { createLake } from './world/lake.ts'
+import { createSky, type TimeOfDay } from './world/sky.ts'
 
+const DANAU_GALAU = 196663971
 const params = new URLSearchParams(location.search)
 const hud = new Hud(document.querySelector<HTMLElement>('#ui')!)
 
@@ -25,16 +27,22 @@ async function start() {
   const view = createView(document.querySelector<HTMLCanvasElement>('#game')!, settings)
   const { scene, camera } = view
   const sky = createSky(view)
-  await sky.set(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
+  const lakes = map.water.map((w) => createLake(w, w.id === DANAU_GALAU ? settings.reflection : 0))
+  const setTime = async (t: TimeOfDay, seconds?: number) => {
+    await sky.set(t, seconds)
+    lakes.forEach((lake) => lake.setSun(t))
+  }
+  await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
-  const world = [buildGround(map), buildBuildings(map.buildings, new Set())]
+  const world = [buildGround(map), buildBuildings(map.buildings, new Set()), ...lakes.map((l) => l.group)]
   for (const group of world) {
     scene.add(group)
-    group.traverse((o) => { if (o instanceof THREE.Mesh) view.register(o.material) })
+    group.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) view.register(o.material) })
   }
 
   const spot = BENCH_SPOTS.find(([name]) => name === params.get('lokasi')) ?? BENCH_SPOTS[1]
-  camera.position.set(spot[1], 1.7, spot[2])
+  const [x, z] = params.get('titik')?.split(',').map(Number) ?? [spot[1], spot[2]]
+  camera.position.set(x, 1.7, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
   let bench = params.has('bench') ? new Bench() : null
@@ -45,6 +53,7 @@ async function start() {
     const dt = Math.max(0, now - last) / 1000
     last = now
     if (bench?.update(camera, dt)) bench = null
+    lakes.forEach((lake) => lake.update(dt))
     view.render(dt)
     document.body.dataset.ready = '1'
   })
