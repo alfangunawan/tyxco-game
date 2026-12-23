@@ -1,0 +1,121 @@
+import type * as THREE from 'three'
+import { DOORS } from '../map/places.ts'
+import type { P2 } from '../map/types.ts'
+import { Collider } from '../player/collision.ts'
+import { nearestRoadPoint, RADIUS } from '../player/movement.ts'
+import { eat } from '../story/status.ts'
+import type { PlaceId } from '../story/story.ts'
+import { createDishes } from '../world/dishes.ts'
+import { createDormRoom, createLab, furnish, type RoomPaint } from '../world/rooms.ts'
+import type { Warung } from '../world/warung.ts'
+import { distance, type Area, type Seat, type Session } from './session.ts'
+
+/** Tepi selatan Danau Galau, menghadap air. */
+export const START: P2 = [38, -186]
+/** Lapangan di depan Tokong Nanas, di antara jalan masuk dan kanopinya. */
+const NANAS: P2 = [-106, -227]
+/** Jarak yang dianggap sudah sampai di tujuan (m). */
+export const ARRIVED = 7
+const DOOR_DISTANCE = 1.8
+/** Kursi lab untuk pemain dan Zharif di sebelahnya; yang lain berdiri di samping meja. */
+const LAB_SEATS = [10, 11]
+
+const ROOMS = { kamar: createDormRoom, kelas: createLab }
+export type RoomId = keyof typeof ROOMS
+export const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', keluar: 'Keluar' }
+
+export type Places = ReturnType<typeof createPlaces>
+
+export function createPlaces(g: Session) {
+  const { world, outside, follow } = g, { shops, map } = world
+  const free = (p: P2) => outside.walls.nearestFree(p, RADIUS)
+
+  const interiors = new Map<RoomId, Promise<Area>>()
+  let paint: Promise<RoomPaint> | null = null
+  /** Ruangan dimuat sekali, saat pertama kali dibutuhkan. */
+  const loadRoom = (id: RoomId) => {
+    if (!interiors.has(id)) interiors.set(id, (async () => {
+      const it = ROOMS[id](await (paint ??= world.paint()))
+      await furnish(it)
+      it.group.visible = false
+      world.add(it.group)
+      return { walls: new Collider(it.solids), view: new Collider(it.walls), floor: { height: () => 0, ceiling: () => it.height }, room: it }
+    })())
+    return interiors.get(id)!
+  }
+  const roomOf = (at: PlaceId): RoomId | null => (at in ROOMS ? at as RoomId : null)
+  const shopOf = (at: PlaceId): Warung | null => (at === 'tanjakan' ? shops[0] : at === 'warteg' ? shops[1] : null)
+  const lake = outside.walls.nearestFree(START, 2.2), square = outside.walls.nearestFree(NANAS, 2.2)
+  /** Titik tujuan di dunia luar. */
+  const placeAt = (at: PlaceId): P2 => shopOf(at)?.door ?? (at === 'kamar' || at === 'asrama' ? DOORS.kamar : at === 'kelas' ? DOORS.kelas : at === 'nanas' ? square : lake)
+  const arrived = (at: PlaceId) => {
+    if (roomOf(at)) return g.room === roomOf(at)
+    return !g.room && distance(g.mover.pos, placeAt(at)) < (shopOf(at) ? 4 : ARRIVED)
+  }
+  /** Kursi yang dipakai di tempat itu; yang pertama untuk pemain. */
+  const seatsAt = (at: PlaceId): Seat[] | null => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => g.here.room!.seats[i]) : null)
+
+  const dishes = new Map<string, THREE.Group>()
+  /** Menghidangkan makanan di depan `n` orang di warung itu; null membereskan meja. */
+  const serve = (shop: Warung | null, n = 0) => {
+    for (const d of dishes.values()) d.visible = false
+    if (!shop) return
+    const key = `${shops.indexOf(shop)}-${n}`
+    if (!dishes.has(key)) { const d = createDishes(shop.seats.slice(0, n), shop.tableTop); dishes.set(key, d); world.add(d) }
+    dishes.get(key)!.visible = true
+  }
+  /** Bangun dari kursi. Di warung berarti selesai makan dan membayar. */
+  const release = () => {
+    const { story, seatAt } = g
+    serve(null)
+    if (seatAt && shopOf(seatAt)) {
+      const key = `makan${story.semesters}`
+      story.status = eat(story.status, !(key in story.memory))
+      story.remember(key, 'ya')
+    }
+    g.seat = g.seatAt = g.focus = null
+    follow.reach = 3.2
+  }
+  /** Tempat berdiri di samping kursi yang sedang diduduki. */
+  const beside = (): P2 => (g.seatAt && shopOf(g.seatAt) ? [...shopOf(g.seatAt)!.inside] : g.here.walls.nearestFree(g.mover.pos, RADIUS))
+  /** Menaruh pemain; kamera di belakangnya. */
+  const put = (pos: P2, heading: number) => {
+    release()
+    g.mover = { pos, heading, speed: 0 }
+    follow.yaw = heading + Math.PI
+    follow.pitch = 0.12
+  }
+  const goTo = async (next: RoomId | null) => {
+    const place = next ? await loadRoom(next) : outside
+    if (g.here.room) g.here.room.group.visible = false
+    if (place.room) {
+      place.room.group.visible = true
+      if (place.room.items.kartu) place.room.items.kartu.visible = g.story.step?.kind === 'ambil'
+    }
+    world.indoors(place.room !== null)
+    g.here = place
+    g.room = next
+  }
+  const outdoorsAt = (door: P2) => {
+    const road = nearestRoadPoint(door, map.roads)
+    put(free(door), Math.atan2(road[0] - door[0], road[1] - door[1]))
+  }
+  /** Memindahkan pemain ke sebuah tempat, tanpa transisi. */
+  const arrive = async (at: PlaceId) => {
+    await goTo(roomOf(at))
+    const shop = shopOf(at), [x, z] = placeAt(at)
+    if (g.here.room) put([...g.here.room.spawn.pos], g.here.room.spawn.heading)
+    else if (at === 'asrama') outdoorsAt(DOORS.kamar)
+    else if (shop) put([...shop.inside], Math.atan2(shop.inside[0] - shop.door[0], shop.inside[1] - shop.door[1]))
+    else put(free([x, z + 2.4]), Math.PI)
+  }
+  const leave = async () => { const door = DOORS[g.room!]; await goTo(null); outdoorsAt(door) }
+  /** Pintu yang bisa dilewati dari sini. */
+  const doorway = (): RoomId | 'keluar' | null => {
+    if (g.seat || g.riding || g.active) return null
+    if (g.here.room) return distance(g.mover.pos, g.here.room.door) < DOOR_DISTANCE ? 'keluar' : null
+    return (Object.keys(DOORS) as RoomId[]).find((id) => distance(g.mover.pos, DOORS[id]) < DOOR_DISTANCE) ?? null
+  }
+
+  return { free, lake, roomOf, shopOf, placeAt, arrived, seatsAt, serve, release, beside, put, goTo, arrive, leave, doorway }
+}

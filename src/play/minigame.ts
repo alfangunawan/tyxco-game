@@ -1,0 +1,37 @@
+import type { P2 } from '../map/types.ts'
+import type { Script } from '../story/dialogue.ts'
+import type { Effect } from '../story/status.ts'
+import type { Places } from './places.ts'
+import type { Session } from './session.ts'
+
+/** Hasil mini-game: pengaruhnya ke status, dan yang diingat cerita. */
+export interface Result { effect: Effect; remember: Record<string, string> }
+
+/** Satu mini-game di dunia atau di layar. Aturannya ada di `src/games/`. */
+export interface MiniGame {
+  /** Menutup layar dan melepas kursor. */
+  readonly modal: boolean
+  /** Waktunya sedang berjalan. */
+  readonly running: boolean
+  start(): Promise<void>
+  update(dt: number): void
+  /** Membereskan sisa-sisanya dari dunia. */
+  stop(): void
+  /** Keterangan di bawah tujuan. */
+  progress?(): string
+  /** Angka (mulai 0), Backspace, atau Enter. */
+  press?(key: number | 'batal' | 'periksa'): void
+  /** Dipanggil selama tidak berjalan, untuk yang masih tertinggal di dunia. */
+  linger?(dt: number): void
+  /** Titik orang yang mendorong pemain ke samping. */
+  solids?(): P2[]
+}
+
+export interface GameContext {
+  g: Session
+  places: Places
+  change(work: () => Promise<void> | void): Promise<void>
+  converse(script: Script, done: () => void, memory?: Record<string, string>, remember?: (key: string, value: string) => void): void
+  /** Mengakhiri mini-game dan melanjutkan cerita. */
+  done(result: Result): void
+}

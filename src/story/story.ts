@@ -5,13 +5,16 @@ import { apply, type Effect, type Status } from './status.ts'
 
 export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan'
+export type GameId = 'barisan' | 'praktikum'
+/** Circle pemain. */
+export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
 export type Step =
   /** `ride`: teks tombol untuk ikut rombongan lewat transisi singkat. */
   | { kind: 'pergi'; to: PlaceId; text: string; ride?: string }
   | { kind: 'ambil'; at: PlaceId; text: string }
   /** `with` ikut hadir. Di warteg dan Tanjakan semuanya duduk. */
   | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
-  | { kind: 'main'; game: 'barisan' | 'praktikum'; text: string }
+  | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
   | { kind: 'potret'; at: PlaceId }
 /** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab. */

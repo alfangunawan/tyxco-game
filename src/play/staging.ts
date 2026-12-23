@@ -1,0 +1,96 @@
+import type { P2 } from '../map/types.ts'
+import { circle, convoy, lane, opening } from '../player/cast.ts'
+import { WALK_SPEED } from '../player/movement.ts'
+import type { CastId, PlaceId } from '../story/story.ts'
+import type { Places } from './places.ts'
+import { distance, type Scene, type Session } from './session.ts'
+
+/** Teman yang tertinggal sejauh ini langsung menunggu di tempat berikutnya (m). */
+const OUT_OF_SIGHT = 30
+const TALK_DISTANCE = 2.5
+type Spot = { pos: P2; heading: number; pose: 'berdiri' | 'duduk'; y: number }
+export type Staging = ReturnType<typeof createStaging>
+
+/** Menaruh teman-teman di adegan berikutnya, dan memberangkatkan mereka ke sana. */
+export function createStaging(g: Session, places: Places) {
+  const { cast, follow, world: { ground } } = g, { roomOf, shopOf, placeAt, seatsAt, free } = places
+  const current = (): Scene | null => g.meal ?? g.story.scene
+  const members = () => { const s = current(); return s ? [...(s.who ? [s.who] : []), ...s.with] : [] }
+  /** Adegan yang sedang disiapkan: tempat setiap teman, dan tempat pemain bila mereka berdiri. */
+  let staged: { scene: Scene; spots: Map<CastId, Spot>; slot: P2 | null; center: P2 } | null = null
+  const settle = (id: CastId) => { const { pos, heading, pose, y } = staged!.spots.get(id)!; cast.place(id, pos, heading, pose, y) }
+
+  /**
+   * Menaruh teman di adegan berikutnya. Yang masih terlihat pemain berjalan ke sana lewat jalan;
+   * `hidden` berarti layar sedang gelap, jadi semuanya langsung dipindah.
+   */
+  const stage = (hidden: boolean) => {
+    const scene = current(), { here, mover } = g
+    if (!hidden && scene && staged?.scene === scene) return
+    if (hidden || !scene) { cast.hideAll(); staged = null }
+    if (!scene || roomOf(scene.at) !== g.room) return
+    const ids = members(), n = ids.length
+    // Tempat duduk pertama disisakan untuk pemain.
+    const seats = seatsAt(scene.at)
+    const center = seats ? seats[0].pos : placeAt(scene.at)
+    const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
+    const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
+    const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
+    staged = {
+      scene, center, slot: seats ? null : free(opening(center, toward, n)),
+      spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
+    }
+    for (const [i, id] of ids.entries()) {
+      const now = cast.where(id), { pos } = staged.spots.get(id)!
+      if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
+      else if (distance(now, pos) > 1) cast.walk(id, [...lane(g.route?.(now, placeAt(scene.at)) ?? [], i, ids.length), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
+    }
+  }
+  /** Teman yang sudah jauh dari pemain, atau sudah sampai, langsung menempati tempatnya. */
+  const catchUp = () => {
+    if (!staged || g.room) return
+    for (const [id, { pos, pose }] of staged.spots) {
+      const now = cast.where(id)
+      if (!now) continue
+      if (cast.walking(id) ? distance(now, g.mover.pos) > OUT_OF_SIGHT : pose === 'duduk' && distance(now, pos) > 0.01) settle(id)
+    }
+  }
+  /** Rombongan berangkat duluan dari sekitar pemain. */
+  const parade = () => {
+    if (!staged) return
+    const { scene } = staged, ids = members(), { pos: from } = g.mover, goal = shopOf(scene.at)?.inside ?? placeAt(scene.at)
+    const way = g.route?.(from, placeAt(scene.at)) ?? []
+    convoy(way.length > 1 ? way : [from, goal], ids.length).forEach(({ pos, heading, path }, i) => {
+      const start = free(pos)
+      cast.place(ids[i], start, heading, 'berdiri', ground.height(start))
+      cast.walk(ids[i], [...path, goal], WALK_SPEED)
+    })
+  }
+
+  const canTalk = () => {
+    const s = g.story.step
+    return s?.kind === 'ngobrol' && roomOf(s.at) === g.room && members().some((id) => { const p = cast.where(id); return p && distance(p, g.mover.pos) < TALK_DISTANCE })
+  }
+  /** Pemain masuk ke lingkaran, dan kamera menyorot semuanya dari samping belakangnya. */
+  const frame = () => {
+    const { spots, slot, center } = staged!
+    if (slot) g.mover = { pos: slot, heading: Math.atan2(center[0] - slot[0], center[1] - slot[1]), speed: 0 }
+    const { pos, heading } = g.seat ?? g.mover, all = [pos, ...[...spots.values()].map((s) => s.pos)]
+    g.focus = [all.reduce((sum, p) => sum + p[0], 0) / all.length, all.reduce((sum, p) => sum + p[1], 0) / all.length]
+    follow.yaw = heading + Math.PI - 0.6
+    follow.pitch = g.seat ? 0.3 : 0.1
+    follow.reach = g.seat ? 2.6 : 3
+  }
+  /** Duduk bila tempatnya punya kursi, lalu kamera menyorot semuanya. */
+  const join = (at: PlaceId) => {
+    const seats = seatsAt(at)
+    if (seats) { g.seat = seats[0]; g.seatAt = at }
+    places.serve(shopOf(at), members().length + 1)
+    for (const id of members()) if (cast.walking(id)) settle(id)
+    frame()
+  }
+  /** Tempat pertama di adegan sekarang. */
+  const first = (): P2 | null => (staged ? [...staged.spots.values()][0].pos : null)
+
+  return { members, stage, catchUp, parade, canTalk, join, first }
+}
