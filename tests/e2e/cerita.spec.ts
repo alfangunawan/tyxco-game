@@ -151,6 +151,11 @@ test('bab 2: praktikum hanya dengan keyboard, lalu memilih belajar', async ({ pa
   await page.waitForTimeout(700)
   expect(await evaluate(page, '__test.lab().sisa')).toBe(held)
   await go.click()
+  await expect(go).toBeHidden()
+  // Pindah ke aplikasi lain juga menghentikan waktu.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(go).toBeVisible()
+  await go.click()
 
   // Salah dulu, lalu diperbaiki dengan Backspace.
   for (const key of '32451') await page.keyboard.press(`Digit${key}`)
@@ -214,4 +219,20 @@ test('makan sendiri kapan saja, ditraktir saat uang habis, dan istirahat di kama
   await expect(page.getByText('E - Istirahat')).toBeVisible()
   await page.keyboard.press('KeyE')
   await expect.poll(() => evaluate(page, '__test.status().energi'), { timeout: 10_000 }).toBe(100)
+
+  // Perubahan di jelajah bebas langsung tersimpan.
+  await page.reload()
+  await page.getByRole('button', { name: /^Lanjut/ }).click({ timeout: 60_000 })
+  await settled(page)
+  expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 5, relasi: 25, energi: 100 })
+})
+
+test('meninggalkan tab saat berlari tidak menguras energi', async ({ page }) => {
+  await roam(page, { energi: 80 })
+  await page.keyboard.down('ShiftLeft')
+  await page.keyboard.down('KeyW')
+  await expect.poll(() => evaluate(page, '__test.player().speed'), { timeout: 10_000 }).toBeGreaterThan(3)
+  await evaluate(page, '__test.frame(600)')
+  await evaluate(page, '__test.frame(0.016)')
+  expect(await evaluate(page, '__test.status().energi')).toBeGreaterThanOrEqual(79)
 })

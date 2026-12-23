@@ -1,4 +1,6 @@
 import type * as THREE from 'three'
+import { pointAt } from '../games/barisan.ts'
+import { routeLength } from '../map/route.ts'
 import type { P2 } from '../map/types.ts'
 import type { CastId } from '../story/story.ts'
 import { loadCharacter, type Character } from './character.ts'
@@ -33,6 +35,34 @@ export function circle(center: P2, facing: number, n: number, free: (p: P2) => P
 }
 
 /** Teman-teman pemain: di mana mereka, sedang apa, dan siapa yang bicara. */
+/** Jalur yang digeser `side` meter ke samping. Arahnya diratakan beberapa meter, supaya lajur tidak bertemu di tikungan tajam. */
+function shift(path: P2[], side: number): P2[] {
+  const long = routeLength(path), steps = Math.ceil(long)
+  if (!steps) return path
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const d = (i / steps) * long, [x, z] = pointAt(path, d).pos
+    const [ax, az] = pointAt(path, d - 2).pos, [bx, bz] = pointAt(path, d + 2).pos, span = Math.hypot(bx - ax, bz - az) || 1
+    return [x + ((bz - az) / span) * side, z - ((bx - ax) / span) * side]
+  })
+}
+/** Lajur orang ke-`i` dari `n`, supaya yang berjalan ke tempat yang sama tidak saling menembus. */
+export const lane = (path: P2[], i: number, n: number): P2[] => shift(path, (i - (n - 1) / 2) * 0.55)
+
+/** Rombongan `n` orang berjalan berdua-dua di depan awal jalur. */
+export function convoy(path: P2[], n: number): { pos: P2; heading: number; path: P2[] }[] {
+  const rows = Math.ceil(n / 2)
+  return Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / 2), alone = i === n - 1 && n % 2 === 1
+    const own = shift(path, alone ? 0 : i % 2 ? 0.5 : -0.5), start = 1.6 + (rows - 1 - row) * 1.4
+    let passed = 0
+    const rest = own.filter((p, k) => {
+      if (k) passed += Math.hypot(p[0] - own[k - 1][0], p[1] - own[k - 1][1])
+      return passed > start
+    })
+    return { ...pointAt(own, start), path: rest }
+  })
+}
+
 export class Cast {
   speaker: CastId | null = null
   /** Teman yang sedang tertawa. */

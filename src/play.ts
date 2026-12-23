@@ -8,7 +8,7 @@ import { DOORS } from './map/places.ts'
 import { createRouter, routeLength } from './map/route.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera, type Room } from './player/camera.ts'
-import { Cast, circle, opening } from './player/cast.ts'
+import { Cast, circle, convoy, lane, opening } from './player/cast.ts'
 import { crowd, loadCharacter, type Character } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
@@ -275,10 +275,10 @@ export async function createPlay(world: World): Promise<Play> {
       scene, center, slot: seats ? null : free(opening(center, toward, n)),
       spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
     }
-    for (const id of ids) {
+    for (const [i, id] of ids.entries()) {
       const now = cast.where(id), { pos } = staged.spots.get(id)!
       if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
-      else if (distance(now, pos) > 1) cast.walk(id, [...(route?.(now, placeAt(scene.at)) ?? []), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
+      else if (distance(now, pos) > 1) cast.walk(id, [...lane(route?.(now, placeAt(scene.at)) ?? [], i, ids.length), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
     }
   }
   /** Teman yang sudah jauh dari pemain, atau sudah sampai, langsung menempati tempatnya. */
@@ -396,9 +396,10 @@ export async function createPlay(world: World): Promise<Play> {
   const parade = () => {
     if (!staged) return
     const { scene } = staged, ids = members(), way = route?.(mover.pos, placeAt(scene.at)) ?? [], goal = shopOf(scene.at)?.inside ?? placeAt(scene.at)
-    circle(mover.pos, mover.heading + Math.PI, ids.length, free).forEach(({ pos, heading }, i) => {
-      cast.place(ids[i], pos, heading, 'berdiri', ground.height(pos))
-      cast.walk(ids[i], [...way.slice(1), goal], WALK_SPEED)
+    convoy(way.length > 1 ? way : [mover.pos, goal], ids.length).forEach(({ pos, heading, path }, i) => {
+      const from = free(pos)
+      cast.place(ids[i], from, heading, 'berdiri', ground.height(from))
+      cast.walk(ids[i], [...path, goal], WALK_SPEED)
     })
   }
 
@@ -561,8 +562,11 @@ export async function createPlay(world: World): Promise<Play> {
     else if (performance.now() - menuShownAt > 300) menu.close()
   }
   input.onMap = toggleMap
-  // Pindah tab saat kursor tidak terkunci tidak memunculkan menu, jadi motor dihentikan di sini.
-  window.addEventListener('blur', () => { bike = { ...bike, speed: 0 } })
+  // Pindah tab atau aplikasi saat kursor tidak terkunci tidak memunculkan menu, jadi motor dan mini-game dihentikan di sini.
+  window.addEventListener('blur', () => {
+    bike = { ...bike, speed: 0 }
+    if (playing && !paused() && !talk && ((lab && !lab.selesai) || game)) showMenu()
+  })
   input.onInteract = () => {
     if (closePhoto) return closePhoto()
     if (talk) return advance()
@@ -598,8 +602,13 @@ export async function createPlay(world: World): Promise<Play> {
     return left > ARRIVED ? `${Math.round(left / 10) * 10} m lagi` : ''
   }
   const eye = new THREE.Vector3()
-  const update = (dt: number) => {
+  let kept = story.status
+  const update = (elapsed: number) => {
+    // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu atau energi.
+    const dt = Math.min(elapsed, 0.1)
     const s = story.step
+    // Di jelajah bebas tidak ada akhir misi, jadi setiap perubahan langsung disimpan.
+    if (playing && !story.chapter && story.status !== kept) { kept = story.status; save() }
     const controls = idle() && !seat ? input.state() : STILL
     if (riding) {
       bike = ride(bike, controls, dt, rideWalls)
@@ -632,8 +641,7 @@ export async function createPlay(world: World): Promise<Play> {
       }
       if (distance(mover.pos, linePlaces()[0]) > 70) hideLine()
     }
-    // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu.
-    if (lab && !lab.selesai && !paused()) showLab(praktikum.detik(lab, Math.min(dt, 0.1) * rush))
+    if (lab && !lab.selesai && !paused()) showLab(praktikum.detik(lab, dt * rush))
     motor.object.visible = !room && unlocked()
     if (!riding) {
       const partner = talk && cast.speaker && cast.where(cast.speaker)
@@ -678,6 +686,7 @@ export async function createPlay(world: World): Promise<Play> {
         nearMotor: () => { mover = { ...mover, pos: dismount(bike, outside.walls), speed: 0 } },
         openRoad: () => { bike = { ...bike, pos: [-90, -304.65], heading: -Math.PI / 2, speed: 0 }; motor.update(bike, 0) },
         distance: (d: number) => { follow.reach = d },
+        frame: (dt: number) => update(dt),
         /** Ke depan teman di adegan sekarang. */
         toScene: () => { const at = story.scene!.at, shop = shopOf(at), [x, z] = placeAt(at); if (here.room) return put(here.walls.nearestFree([...staged!.spots.values()][0].pos, RADIUS), Math.PI); put(shop ? [...shop.inside] : free([x, z + 2]), Math.PI) },
         /** Ke tujuan langkah sekarang. */

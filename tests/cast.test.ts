@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { PLACES } from '../src/map/places.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
-import { Cast, circle } from '../src/player/cast.ts'
+import { createRouter } from '../src/map/route.ts'
+import { Cast, circle, convoy, lane } from '../src/player/cast.ts'
 import type { Action, Character } from '../src/player/character.ts'
 import { Collider } from '../src/player/collision.ts'
 import { createTanjakan, createWartegDanis } from '../src/world/warung.ts'
@@ -83,4 +84,28 @@ test('berjalan mengikuti jalur sampai ujung lalu berdiri', async () => {
   for (let i = 0; i < 40; i++) it.update(0.1, [50, 50])
   expect(all.get('ario')!.c.object.position.toArray()).toEqual([2, 0, 2])
   expect(all.get('ario')!.seen.action).toBe('idle')
+})
+const FIVE = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan'] as const
+const way = createRouter(map)([-92, -213], createWartegDanis(map.buildings.find((b) => b.id === PLACES.wartegDanis)!).door)
+/** Berapa detik ada dua orang yang badannya bersentuhan selama berjalan `seconds` detik. */
+function touching(it: Cast, seconds: number) {
+  let total = 0
+  for (let t = 0; t < seconds; t += 0.1) {
+    it.update(0.1, [0, 0])
+    const at = FIVE.map((id) => it.where(id)!)
+    if (at.some((a, i) => at.slice(i + 1).some((b) => gap(a, b) < 0.45))) total += 0.1
+  }
+  return total
+}
+const five = async () => { const it = new Cast(() => {}, async () => stub().c); await it.load([...FIVE]); return it }
+test('rombongan berjalan ke warteg tanpa saling menembus', async () => {
+  const it = await five()
+  convoy(way, 5).forEach((p, i) => { it.place(FIVE[i], p.pos, p.heading, 'berdiri'); it.walk(FIVE[i], p.path, 1.6) })
+  // Bersenggolan sebentar di belokan tajam masih wajar.
+  expect(touching(it, 400)).toBeLessThan(1.5)
+})
+test('teman yang berangkat dari satu lingkaran punya lajur masing-masing', async () => {
+  const it = await five()
+  circle(way[0], 0, 5).forEach((s, i) => { it.place(FIVE[i], s.pos, s.heading, 'berdiri'); it.walk(FIVE[i], lane(way, i, 5), 1.6) })
+  expect(touching(it, 400)).toBeLessThan(2.5)
 })
