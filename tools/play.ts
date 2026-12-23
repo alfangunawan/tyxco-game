@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
 import type { MapData, P2 } from '../src/map/types.ts'
+import { Collider } from '../src/player/collision.ts'
 
 // Pakai: node tools/play.ts <folder>. Memainkan tiga alur sekaligus dan memotretnya.
 const dir = process.argv[2]
@@ -44,19 +45,27 @@ async function walking() {
 }
 /** Rute terpendek lewat jalan. Titik jalan OSM yang sama menyambungkan dua jalan. */
 function route(from: P2, to: P2): P2[] {
+  const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
   const map = JSON.parse(readFileSync('public/map.json', 'utf8')) as MapData
-  const nodes = new Map<string, { p: P2; near: Set<string>; cost: number; prev?: string }>()
+  const nodes = new Map<string, { p: P2; near: Map<string, number>; cost: number; prev?: string }>()
+  // Sebagian gang di OSM menembus denah gedung; pemain pun akan memilih jalan lain.
+  const buildings = new Collider(map.buildings.map((b) => b.ring))
+  const clear = (a: P2, b: P2) => {
+    const n = Math.ceil(gap(a, b))
+    for (let k = 0; k <= n; k++) if (buildings.blocked([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], 0.8)) return false
+    return true
+  }
   const key = (p: P2) => p.join(',')
   for (const r of map.roads) {
-    if (r.width <= 2) continue
     r.line.forEach((p, i) => {
-      if (!nodes.has(key(p))) nodes.set(key(p), { p, near: new Set(), cost: Infinity })
-      if (!i) return
-      nodes.get(key(p))!.near.add(key(r.line[i - 1]))
-      nodes.get(key(r.line[i - 1]))!.near.add(key(p))
+      if (!nodes.has(key(p))) nodes.set(key(p), { p, near: new Map(), cost: Infinity })
+      if (!i || !clear(r.line[i - 1], p)) return
+      // Jalan setapak hanya bila perlu.
+      const cost = gap(r.line[i - 1], p) * (r.width > 2 ? 1 : 3)
+      nodes.get(key(p))!.near.set(key(r.line[i - 1]), cost)
+      nodes.get(key(r.line[i - 1]))!.near.set(key(p), cost)
     })
   }
-  const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
   // Mulai dari tujuan, sehingga jalan buntu di dekat motor tidak pernah terpilih.
   const open = new Set<string>(), end = [...nodes.values()].reduce((a, b) => (gap(a.p, to) < gap(b.p, to) ? a : b))
   end.cost = 0
@@ -64,8 +73,8 @@ function route(from: P2, to: P2): P2[] {
   while (open.size) {
     const k = [...open].reduce((a, b) => (nodes.get(a)!.cost < nodes.get(b)!.cost ? a : b)), node = nodes.get(k)!
     open.delete(k)
-    for (const n of node.near) {
-      const next = nodes.get(n)!, cost = node.cost + gap(node.p, next.p)
+    for (const [n, step] of node.near) {
+      const next = nodes.get(n)!, cost = node.cost + step
       if (cost < next.cost) { next.cost = cost; next.prev = k; open.add(n) }
     }
   }
@@ -95,12 +104,22 @@ async function riding() {
   const long = Math.hypot(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1])
   const goal: P2 = [0, 1].map((i) => shop.door[i] + ((shop.door[i] - shop.inside[i]) / long) * 8) as P2
   path.splice(-1, 1, goal)
-  let i = 0, stuck = 0, meters = 0, last = (await bike()).pos, photos = 0
+  let i = 0, stuck = 0, retries = 0, meters = 0, last = (await bike()).pos, photos = 0
   while (Date.now() - began < 240_000) {
     const b = await bike(), gone = Math.hypot(b.pos[0] - last[0], b.pos[1] - last[1])
     meters += gone; last = b.pos
     stuck = gone < 0.03 ? stuck + 1 : 0
-    if (stuck > 40) { console.log('motor tersangkut di', b.pos, 'menuju', path[i]); break }
+    if (stuck > 20) {
+      console.log('motor mentok di', b.pos, 'menuju', path[i])
+      if (++retries > 5) break
+      // Mundur sambil berbelok, seperti pemain yang menabrak pohon.
+      await hold('KeyW', false); await hold('KeyS', true); await hold('KeyD', false); await hold('KeyA', true)
+      await page.waitForTimeout(2500)
+      await hold('KeyS', false); await hold('KeyA', false)
+      await hold('KeyW', true); await page.waitForTimeout(1200)
+      stuck = 0
+      continue
+    }
     while (i < path.length - 1 && Math.hypot(path[i][0] - b.pos[0], path[i][1] - b.pos[1]) < 5) i++
     const dx = path[i][0] - b.pos[0], dz = path[i][1] - b.pos[1], away = Math.hypot(dx, dz)
     if (i === path.length - 1 && away < 4) break
@@ -128,7 +147,9 @@ async function riding() {
     }
     await page.keyboard.up('KeyW')
   }
-  console.log('sampai di dalam Tanjakan:', await page.evaluate('__test.inShop(0)'))
+  const arrived = await page.evaluate('__test.inShop(0)')
+  console.log('sampai di dalam Tanjakan:', arrived)
+  if (!arrived) process.exitCode = 1
   await page.waitForTimeout(500); await shot(page, 'tanjakan')
 }
 await Promise.all([meeting(), walking(), riding()])

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
+import { centerOf } from '../src/map/names.ts'
 import { PLACES } from '../src/map/places.ts'
 import type { MapData } from '../src/map/types.ts'
 import { Collider } from '../src/player/collision.ts'
@@ -77,4 +78,31 @@ test('tangga darurat asrama tidak bisa ditembus', () => {
   const c = new Collider(LANDMARKS.get(b.id)!.solids?.(b) ?? [b.ring])
   // Ujung timur Gedung 1 berada di x sekitar -255,9; tangganya menjorok 1,4 m.
   expect(c.blocked([-255.2, -436.4], 0)).toBe(true)
+})
+test('pemain bisa berjalan ke bawah kanopi Convention Hall, tetapi tidak menembus muka kacanya', () => {
+  const b = find(PLACES.conventionHall), c = new Collider(LANDMARKS.get(b.id)!.solids?.(b) ?? [b.ring])
+  // `s` meter dari ujung barat daya sepanjang poros gedung; muka kaca di 76,5.
+  const p = (s: number): [number, number] => [-27 + 0.611 * s + 0.792 * 2, -341 - 0.792 * s + 0.611 * 2]
+  for (const s of [78.5, 81, 84, 88]) expect(c.blocked(p(s), 0.35), `${s} m`).toBe(false)
+  for (const s of [40, 70, 76]) expect(c.blocked(p(s), 0), `${s} m`).toBe(true)
+  const model = LANDMARKS.get(b.id)!.create(b)
+  model.updateMatrixWorld(true)
+  // Setiap bidang padat di depan muka harus ada wujudnya di tinggi mata.
+  for (let k = -13; k <= 13; k += 0.5) {
+    const from: [number, number] = [-27 + 0.611 * 92 + 0.792 * k, -341 - 0.792 * 92 + 0.611 * k]
+    const seen = new THREE.Raycaster(new THREE.Vector3(from[0], 1.4, from[1]), new THREE.Vector3(-0.611, 0, 0.792).normalize()).intersectObject(model, true)[0].distance
+    let wall = 0
+    while (!c.blocked([from[0] - 0.611 * wall, from[1] + 0.792 * wall], 0)) wall += 0.05
+    expect(Math.abs(seen - wall), `lajur ${k}`).toBeLessThan(1.2)
+  }
+})
+test('selasar TULT bisa dilewati di antara tiang merah dan dinding kaca', () => {
+  const b = find(PLACES.tult), c = new Collider(LANDMARKS.get(b.id)!.solids?.(b) ?? [b.ring])
+  const xs = b.ring.map((p) => p[0]), [x, z] = centerOf(b.ring), R = (Math.max(...xs) - Math.min(...xs)) / 2 - 0.4
+  const at = (k: number, d: number): [number, number] => { const a = (k / 28) * Math.PI * 2; return [x + Math.sin(a) * d, z + Math.cos(a) * d] }
+  for (let k = 3; k < 25; k++) {
+    for (const d of [R - 0.5, R - 2.2, R - 3.6]) expect(c.blocked(at(k, d), 0.35), `celah ${k}`).toBe(false)
+    expect(c.blocked(at(k + 0.5, R - 2.2), 0), `tiang ${k}`).toBe(true)
+    expect(c.blocked(at(k, R - 5), 0)).toBe(true)
+  }
 })

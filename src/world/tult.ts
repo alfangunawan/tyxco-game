@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { centerOf } from '../map/names.ts'
-import type { Building } from '../map/types.ts'
+import type { Building, P2 } from '../map/types.ts'
 import { DARK_GLASS, GREY, Kit, RED, sign, WHITE } from './kit.ts'
 
 /*
@@ -18,17 +18,32 @@ const DRUM_RADIUS = 8, DRUM_TOP = 81
 const GLASS_HALF = 1, WALL_HALF = 1.33
 const SPANDREL = 0x2f8f78, WINDOW = 0x1f6a60, DARK_BAND = 0x173f49
 
+const outerRadius = (b: Building) => { const xs = b.ring.map((p) => p[0]); return (Math.max(...xs) - Math.min(...xs)) / 2 - 0.4 }
+const GROUND_COLUMNS = 28
+
+/** Lantai dasar mundur dari denah: dinding kaca, tiang merah, dan undakan pintu selatan. */
+export function tultSolids(b: Building): P2[][] {
+  const [x, z] = centerOf(b.ring), R = outerRadius(b)
+  const at = (a: number, d: number, side = 0): P2 => [x + Math.sin(a) * d + Math.cos(a) * side, z + Math.cos(a) * d - Math.sin(a) * side]
+  const glass = Array.from({ length: 64 }, (_, k) => at((k / 64) * Math.PI * 2, R - 4.15))
+  const columns = Array.from({ length: GROUND_COLUMNS }, (_, k): P2[] => {
+    const a = ((k + 0.5) / GROUND_COLUMNS) * Math.PI * 2
+    return [at(a, R - 2.6, -0.4), at(a, R - 1.8, -0.4), at(a, R - 1.8, 0.4), at(a, R - 2.6, 0.4)]
+  })
+  return [glass, ...columns, [at(0, R - 4.5, -4.5), at(0, R - 0.5, -4.5), at(0, R - 0.5, 4.5), at(0, R - 4.5, 4.5)]]
+}
+
 export function createTult(b: Building, paint?: THREE.Material): THREE.Group {
-  const [x, z] = centerOf(b.ring), xs = b.ring.map((p) => p[0])
-  const R = (Math.max(...xs) - Math.min(...xs)) / 2 - 0.4, r = R - 5
+  const [x, z] = centerOf(b.ring), R = outerRadius(b), r = R - 5
   const kit = new Kit(paint)
   const on = (a: number, d: number, y: number, w: number, h: number, t: number) =>
     kit.block(x + Math.sin(a) * d, y, z + Math.cos(a) * d, w, h, t, a)
 
   // Lantai dasar mundur di balik tiang merah, lalu dua lantai kaki yang melebar.
   kit.glass(kit.tube(x, z, R - 4.2, 0, 4), 0x274048)
-  for (let k = 0; k < 28; k++) kit.painted(on(((k + 0.5) / 28) * Math.PI * 2, R - 2.2, 2, 0.8, 4, 0.8), RED)
+  for (let k = 0; k < GROUND_COLUMNS; k++) kit.painted(on(((k + 0.5) / GROUND_COLUMNS) * Math.PI * 2, R - 2.2, 2, 0.8, 4, 0.8), RED)
   for (let k = 0; k < 84; k++) kit.painted(on((k / 84) * Math.PI * 2, R - 4.15, 2, 0.1, 4, 0.16), WHITE)
+  kit.painted(kit.disc(x, z, R - 4.2, R, 0.04), GREY)
   const ring = (radius: number, y0: number, y1: number) => kit.painted(kit.slab(x, z, r - 6, radius, y0, y1), WHITE)
   ring(R, 4, 5.4)
   kit.glass(kit.tube(x, z, R - 1.4, 5.4, 8.2))

@@ -31,3 +31,5 @@ Enam titik (Tokong Nanas, Danau Galau, TULT, asrama, Rektorat, Tanjakan), 5 deti
 Sebelum dirampingkan, sedang mendapat 58,0 rata-rata dan 22,3 di titik terberat. Yang diubah: pantulan danau berhenti di luar 220 m dan memakai pohon ringan, pohon rinci sampai 50 m, rumput dijarangkan di luar 20 m, bayangan lampu dan motor parkir memakai bentuk sederhana.
 
 Unduhan awal 54,2 MB di server dev (batas 60 MB). Perabot dan tekstur warung menyusul saat didekati.
+
+Setelah tinjauan akhir, sedang: 59,8 rata-rata, 45 di 1% terendah, titik terberat Rektorat 30,0; versi sebelumnya yang diukur berselang-seling 59,9 dan 49. Saat laptop dipakai pekerjaan lain, rata-ratanya sempat turun ke 56,6.

@@ -56,3 +56,14 @@ test('peta besar terbuka dengan M dan tertutup dengan Esc', async ({ page }) => 
   await expect(big).toBeHidden()
   expect(errors).toEqual([])
 })
+
+test('motor berhenti saat pindah tab walau gas masih ditahan', async ({ page }) => {
+  await begin(page)
+  await evaluate(page, '__test.openRoad(); __test.nearMotor()')
+  await page.keyboard.press('KeyE')
+  await page.keyboard.down('KeyW')
+  await expect.poll(async () => (await evaluate<Bike>(page, '__test.bike()')).speed, { timeout: 15_000 }).toBeGreaterThan(5)
+  await evaluate(page, "window.dispatchEvent(new Event('blur'))")
+  await page.waitForTimeout(150)
+  expect((await evaluate<Bike>(page, '__test.bike()')).speed).toBe(0)
+})

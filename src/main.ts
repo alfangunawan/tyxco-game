@@ -111,7 +111,8 @@ async function start() {
 
   const solids = map.buildings.filter((b) => !shopIds.has(b.id)).flatMap((b) => LANDMARKS.get(b.id)?.solids?.(b) ?? [b.ring])
   const waters = map.water.map((w) => w.ring)
-  const collider = new Collider([...solids, ...waters, ...shops.map((s) => s.plot)])
+  // Pohon dan rumput tetap di luar seluruh denah, termasuk di bawah kanopi.
+  const collider = new Collider([...map.buildings.map((b) => b.ring), ...solids, ...waters, ...shops.map((s) => s.plot)])
   const buildings = new Collider([...solids, ...shops.flatMap((s) => s.walls)])
   const narrow = new Collider([], map.roads.filter((r) => r.width <= 2).map((r) => r.line))
   const wide = new Collider([], map.roads.filter((r) => r.width > 2).map((r) => r.line))
@@ -248,6 +249,8 @@ async function start() {
       else if (performance.now() - menuShownAt > 300) menu.close()
     }
     input.onMap = toggleMap
+    // Pindah tab saat kursor tidak terkunci tidak memunculkan menu, jadi motor dihentikan di sini.
+    window.addEventListener('blur', () => { bike = { ...bike, speed: 0 } })
     input.onInteract = () => {
       if (talk) return advance()
       if (canDismount()) return getOff()

@@ -3,10 +3,10 @@ import { TOKONG_NANAS } from '../map/corrections.ts'
 import { PLACES } from '../map/places.ts'
 import type { Building, P2 } from '../map/types.ts'
 import { asramaSolids, createAsrama } from './asrama.ts'
-import { createConventionHall } from './conventionHall.ts'
+import { conventionHallSolids, createConventionHall } from './conventionHall.ts'
 import { createRektorat, rektoratSolids } from './rektorat.ts'
 import { canopySolids, createTokongNanas } from './tokongNanas.ts'
-import { createTult } from './tult.ts'
+import { createTult, tultSolids } from './tult.ts'
 
 export interface Landmark {
   create(b: Building, paint?: THREE.Material, tiles?: THREE.Material): THREE.Group
@@ -21,8 +21,8 @@ const ASRAMA = [389136970, 1293369768, 1293369769, 1293369770, 1293369771, 12933
 /** Gedung yang dimodelkan khusus, per nomor bangunan. */
 export const LANDMARKS = new Map<number, Landmark>([
   [TOKONG_NANAS, { create: createTokongNanas, solids: (b) => [b.ring, ...canopySolids(b)] }],
-  [PLACES.tult, { create: createTult }],
+  [PLACES.tult, { create: createTult, solids: tultSolids }],
   [PLACES.rektorat, { create: createRektorat, solids: rektoratSolids }],
-  [PLACES.conventionHall, { create: createConventionHall }],
+  [PLACES.conventionHall, { create: createConventionHall, solids: conventionHallSolids }],
   ...ASRAMA.map((id): [number, Landmark] => [id, { create: createAsrama, solids: asramaSolids }]),
 ])

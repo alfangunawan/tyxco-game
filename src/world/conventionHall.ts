@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Building, P2 } from '../map/types.ts'
-import { DARK_GLASS, Kit, RED, sign, surface, WHITE } from './kit.ts'
+import { DARK_GLASS, GREY, Kit, RED, sign, surface, WHITE } from './kit.ts'
 
 /*
  * Ciri dari foto kiriman pemilik dan citra publik (acuan bentuk saja):
@@ -55,6 +55,28 @@ function grid(columns: number, rows: number, point: (c: number, r: number) => TH
   return surface(position, uv, index)
 }
 
+const CENTRE = 15
+const GLASS_FACE = SHELLS.at(-1)!.foot - 0.5
+/** Tepi kanopi di lajur `p`, dan tiang-tiang di bawahnya. */
+const canopyEdge = (p: number) => GLASS_FACE + 5 + 4 * (1 - (p / CENTRE) ** 2)
+const CANOPY_COLUMNS = [-13.5, -9, -4.5, 0, 4.5, 9, 13.5]
+
+/** Denah OSM mencakup kanopi, jadi dipotong di muka kaca; tiang kanopi menjadi bidang sendiri. */
+export function conventionHallSolids(b: Building): P2[][] {
+  const front = GLASS_FACE + 0.8
+  const along = ([x, z]: P2) => ((x - ORIGIN[0]) * AXIS[0] + (z - ORIGIN[1]) * AXIS[1]) / (AXIS[0] ** 2 + AXIS[1] ** 2)
+  const body = b.ring.flatMap((p, i): P2[] => {
+    const q = b.ring[(i + 1) % b.ring.length], sp = along(p), sq = along(q), t = (front - sp) / (sq - sp)
+    const cut: P2[] = (sp < front) !== (sq < front) ? [[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]] : []
+    return sp < front ? [p, ...cut] : cut
+  })
+  const columns = CANOPY_COLUMNS.map((p): P2[] => {
+    const s = canopyEdge(p) - 0.8, r = 0.22
+    return [plan(s - r, p - r), plan(s + r, p - r), plan(s + r, p + r), plan(s - r, p + r)]
+  })
+  return [body, ...columns]
+}
+
 export function createConventionHall(_: Building, paint?: THREE.Material): THREE.Group {
   const kit = new Kit(paint), steps = 40
   SHELLS.forEach((_shell, i) => {
@@ -106,7 +128,7 @@ export function createConventionHall(_: Building, paint?: THREE.Material): THREE
   kit.painted(kit.flat(rear(1), low - 0.15, true), WHITE)
 
   // Muka timur laut: kaca di tengah, sirip di kedua sisi, dinding rendah abu kebiruan.
-  const face = last - 0.5, half = halfWidth(face) - 1.4, centre = 15
+  const face = GLASS_FACE, half = halfWidth(face) - 1.4, centre = CENTRE
   const rise = (p: number) => Math.max(0.05, (1 - (p / half) ** 2) ** 0.425 * SHELLS.at(-1)!.height * 0.93)
   const pane = (from: number, to: number, y0: (p: number) => number, s = face) =>
     grid(20, 1, (c, r) => { const p = from + (to - from) * c; return at(s, p, r ? Math.max(y0(p), rise(p)) : y0(p)) }, true)
@@ -138,13 +160,14 @@ export function createConventionHall(_: Building, paint?: THREE.Material): THREE
   }
 
   // Kanopi putih melengkung.
-  const edge = (p: number) => face + 5 + 4 * (1 - (p / centre) ** 2)
+  const edge = canopyEdge
   const roof: P2[] = [plan(face, centre), plan(face, -centre)]
   for (let k = 0; k <= 20; k++) { const p = -centre + (k / 20) * centre * 2; roof.push(plan(edge(p), p)) }
   kit.painted(kit.walls(roof, 4.5, 5.1), WHITE)
   kit.painted(kit.flat(roof, 5.1), WHITE)
+  kit.painted(kit.flat(roof, 0.04), GREY)
   kit.painted(kit.flat(roof, 4.5, true), WHITE)
-  for (const p of [-13.5, -9, -4.5, 0, 4.5, 9, 13.5]) kit.painted(kit.bar(at(edge(p) - 0.8, p, 0), at(edge(p) - 0.8, p, 4.5), 0.22, 14), WHITE)
+  for (const p of CANOPY_COLUMNS) kit.painted(kit.bar(at(edge(p) - 0.8, p, 0), at(edge(p) - 0.8, p, 4.5), 0.22, 14), WHITE)
 
   const group = kit.build()
   const board = sign('Convention Hall', 9, 1, { board: '#f1efe9', ink: '#2b2d30' })
