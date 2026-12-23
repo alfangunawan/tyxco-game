@@ -82,6 +82,24 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
       },
     },
   },
+  5: {
+    warteg: {
+      with: SEMUA, script: {
+        mulai: { who: 'Danis', text: 'Kata aplikasi kalian, di sini antre tiga orang. Kuhitung: tiga orang. Keren.', next: 'traktir' },
+        traktir: { who: 'Ario', text: 'Lagi kosong dompetnya, {nama}? Aku yang bayar, suaraku lagi laku.', when: kosong, next: 'satu' },
+        satu: { who: 'Zharif', text: 'Satu dari tiga itu kamu, Dan.', next: 'data' },
+        data: { who: 'Danis', text: 'Berarti datanya akurat.', laugh: true },
+      },
+    },
+    tanjakan: {
+      with: SEMUA, script: {
+        mulai: { who: 'Alifio', text: 'Di aplikasi, Tanjakan kuberi ikon gunung.', next: 'traktir' },
+        traktir: { who: 'Alifio', text: 'Uangmu habis? Santai, aku bayarin dulu.', when: kosong, next: 'adil' },
+        adil: { who: 'Fadhlan', text: 'Adil. Antrenya sepi, napasnya yang panjang.', next: 'ario' },
+        ario: { who: 'Ario', text: 'Tambahin fitur gendong, dong.', laugh: true },
+      },
+    },
+  },
 }
 
 /** Obrolan untuk semester itu; sesudah bab terakhir memakai yang paling baru. */

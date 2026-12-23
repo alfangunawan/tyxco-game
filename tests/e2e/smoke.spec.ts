@@ -14,8 +14,9 @@ test('unduhan awal di bawah 60 MB', async ({ page }) => {
   await page.addInitScript(() => performance.setResourceTimingBufferSize(2000))
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Mulai' })).toBeEnabled({ timeout: 60_000 })
+  // Animasi susulan mulai diunduh setelah tombolnya aktif; itu bukan bagian dari unduhan awal.
   const megabytes = await page.evaluate(() =>
-    (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).reduce((sum, r) => sum + r.transferSize, 0) / 1e6)
+    (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.startTime < performance.getEntriesByName('siap')[0].startTime).reduce((sum, r) => sum + r.transferSize, 0) / 1e6)
   console.log(`unduhan awal ${megabytes.toFixed(1)} MB`)
   expect(megabytes).toBeGreaterThan(10)
   expect(megabytes).toBeLessThan(60)

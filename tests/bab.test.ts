@@ -2,6 +2,7 @@ import { BAB1, tertinggal } from '../src/story/bab1.ts'
 import { BAB2 } from '../src/story/bab2.ts'
 import { BAB3 } from '../src/story/bab3.ts'
 import { BAB4 } from '../src/story/bab4.ts'
+import { BAB5 } from '../src/story/bab5.ts'
 import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
@@ -69,6 +70,18 @@ test('bab 4 bercabang: tiap jalan punya rapatnya sendiri, dan keduanya sampai ak
   expect(tempat('aslab').place).toBe('tult')
   expect(tempat('panitia').place).toBe('sc')
   expect(tempat('panitia').scene?.who).toBe('ario')
+})
+test('bab 5: menang atau kalah, begadang memberi bantuan, dan semuanya sampai akhir', () => {
+  const all = playAll([BAB1, BAB2, BAB3, BAB4, BAB5])
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(5)
+    expect(['desain', 'data']).toContain(r.memory.bantuan)
+  }
+  expect(new Set(all.map((r) => r.memory.lomba))).toEqual(new Set(['menang', 'kalah']))
+  const last = all.map((r) => r.status.nilai[4])
+  expect(Math.min(...last)).toBeCloseTo(3.2)
+  expect(Math.max(...last)).toBeCloseTo(3.7)
 })
 test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
   const text = JSON.stringify(BAB2)

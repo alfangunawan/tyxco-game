@@ -91,6 +91,7 @@ export function createPlaces(g: Session) {
     follow.pitch = 0.12
   }
   const goTo = async (next: RoomId | null) => {
+    g.shot = null
     const place = next ? await loadRoom(next) : outside
     if (g.here.room) g.here.room.group.visible = false
     if (place.room) {

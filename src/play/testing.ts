@@ -9,6 +9,7 @@ import type { Effect } from '../story/status.ts'
 import { FRIENDS, type CastId } from '../story/story.ts'
 import type { TimeOfDay } from '../world/sky.ts'
 import type { createAntar } from './antar.ts'
+import type { createKuis } from './kuis.ts'
 import type { createBarisan } from './barisan.ts'
 import type { Places, RoomId } from './places.ts'
 import type { Session } from './session.ts'
@@ -21,12 +22,13 @@ interface Parts {
   barisan: ReturnType<typeof createBarisan>
   praktikum: ReturnType<typeof createSusun>
   antar: Record<string, ReturnType<typeof createAntar>>
+  kuis: Record<string, ReturnType<typeof createKuis>>
   update(dt: number): void
   enter(id: RoomId): Promise<void>
 }
 
 /** Jalan pintas untuk tes dan foto, hanya di mode dev. */
-export function exposeForTests(g: Session, { places, staging, barisan: line, praktikum, antar, update, enter }: Parts) {
+export function exposeForTests(g: Session, { places, staging, barisan: line, praktikum, antar, kuis, update, enter }: Parts) {
   const antaran = () => Object.values(antar).find((a) => a.state)
   const { world, outside, cast, follow } = g, { put, free, placeAt, shopOf } = places, { shops, ground } = world
   Object.assign(window, {
@@ -86,6 +88,7 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
         if (g.riding) g.bike = { ...g.bike, pos: g.rideWalls.nearestFree(at, 0.55), speed: 0 }
         g.mover = { ...g.mover, pos: g.riding ? g.bike.pos : free(at), speed: 0 }
       },
+      kuis: () => Object.values(kuis).find((k) => k.state)?.state ?? null,
       lab: () => praktikum.state && { ...praktikum.state },
       inside: (i: number) => put([...shops[i].inside], 0),
       sit: (i: number) => { g.seat = g.here.room!.seats[i] },

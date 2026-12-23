@@ -5,8 +5,8 @@ export type Condition = { key: string; is: string } | { relasi: number }
 export const check = (c: Condition, relasi: number, memory: Record<string, string>): boolean =>
   'key' in c ? memory[c.key] === c.is : relasi >= c.relasi
 export interface Choice { text: string; next: string; effect?: Effect; remember?: [key: string, value: string] }
-/** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. `laugh`: yang lain tertawa. `self`: diisi mesin bila pemain yang bicara. */
-export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition; laugh?: boolean; self?: boolean }
+/** Baris yang syarat `when`-nya tidak terpenuhi dilewati ke `next`. `laugh`: yang lain tertawa. `cheer`: yang lain bertepuk tangan dan bersorak. `self`: diisi mesin bila pemain yang bicara. */
+export interface Line { who: string; text: string; next?: string; choices?: Choice[]; when?: Condition; laugh?: boolean; cheer?: boolean; self?: boolean }
 export type Script = Record<string, Line>
 export interface Context { relasi: number; memory: Record<string, string> }
 

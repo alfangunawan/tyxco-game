@@ -11,6 +11,7 @@ import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, WALK_SPEED } from './player/movement.ts'
 import { dismount, MAX_SPEED, ride } from './player/riding.ts'
 import { ANGKUT, createAntar, KELAS } from './play/antar.ts'
+import { createKuis, LOMBA } from './play/kuis.ts'
 import { createBarisan } from './play/barisan.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
@@ -123,7 +124,8 @@ export async function createPlay(world: World): Promise<Play> {
     else hud.showLine(line)
     const speaker = line && !line.self ? [...FRIENDS, ...LECTURERS].find((id) => line.who.toLowerCase().split(' ').at(-1) === id) ?? null : null
     cast.speaker = speaker
-    cast.mood = new Map(line?.laugh ? members().filter((id) => id !== speaker).map((id) => [id, 'laugh']) : [])
+    const others = members().filter((id) => id !== speaker)
+    cast.mood = new Map(line?.laugh ? others.map((id) => [id, 'laugh']) : line?.cheer ? others.map((id, i) => [id, !g.room && i % 2 ? 'cheer' : 'clap']) : [])
     player.gesture(line?.self ? 'talk' : line?.laugh ? 'laugh' : null)
     if (!g.talk || line) return
     g.talk = null
@@ -169,8 +171,8 @@ export async function createPlay(world: World): Promise<Play> {
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas }
+  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -190,7 +192,8 @@ export async function createPlay(world: World): Promise<Play> {
     if (g.seat && !stays) put(places.beside(), g.mover.heading)
     stage(false)
     setOff()
-    if (g.seat && s?.kind === 'ngobrol') {
+    // Obrolan di meja yang sama, atau di ruang sidang, mulai sendiri.
+    if (s?.kind === 'ngobrol' && (g.seat || (g.room === 'sidang' && s.at === 'sidang'))) {
       await hold(g, () => new Promise((done) => setTimeout(done, PAUSE)))
       startTalk()
     }
@@ -228,6 +231,7 @@ export async function createPlay(world: World): Promise<Play> {
     await hud.dark(async () => {
       if (g.riding) getOff()
       if (time !== world.time()) await setTime(time, 0)
+      if (g.room !== roomOf(place)) await places.arrive(place)
       const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : FACING[place] ?? 0
       const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
@@ -433,6 +437,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut, kelas }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut, kelas }, kuis: { presentasi }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

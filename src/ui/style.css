@@ -64,7 +64,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .keliru:hover { background: #7d332c; }
 .catatan { font-size: 14px; color: #c9cfc6; }
 .praktikum .periksa { background: #b3322b; }
+.kuis { position: absolute; z-index: 2; left: 50%; bottom: 36px; transform: translateX(-50%); display: grid; gap: 10px; width: min(860px, calc(100% - 32px)); max-height: calc(100% - 64px); overflow: auto; padding: 18px 24px; border-radius: 10px; background: rgb(18 26 23 / 0.94); pointer-events: auto; }
+.kuis .kepala { gap: 14px; }
+.kuis .batang { width: 100%; }
+#ui:has(.kuis) .peta { visibility: hidden; }
+.kuis .isian { margin-right: auto; }
+.kuis .ucapan { margin: 0; min-height: 1.5em; }
+.jawaban { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pilihan { display: flex; gap: 12px; align-items: baseline; }
+.pilihan:disabled { cursor: default; opacity: 0.75; }
+.pilihan.dicoret { text-decoration: line-through; opacity: 0.35; }
+.pilihan.tepat { background: #2f6b45; opacity: 1; }
+.pilihan.keliru { opacity: 1; }
+.kuis .periksa { background: #b3322b; }
 .layar { z-index: 3; }
+@media (max-width: 700px) { .jawaban { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .dua { grid-template-columns: 1fr; } }
 .kabar { position: absolute; z-index: 4; left: 50%; top: 16px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 6px; background: #6d2a24; }
 .hp { position: absolute; right: max(24px, 8vw); bottom: 40px; display: grid; grid-template-rows: auto 1fr auto; width: min(360px, calc(100% - 32px)); height: min(620px, calc(100% - 80px)); border: 8px solid #14191a; border-radius: 34px; background: #e9e4d8; color: #1d2624; overflow: hidden; box-shadow: 0 18px 50px rgb(0 0 0 / 0.55); pointer-events: auto; }

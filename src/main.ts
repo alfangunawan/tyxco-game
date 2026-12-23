@@ -264,6 +264,7 @@ async function start() {
     view.render(dt)
     if (document.body.dataset.ready !== '1') {
       document.body.dataset.ready = '1'
+      performance.mark('siap')
       startScreen?.ready()
       void loadLater().then(() => { settled = true })
     }

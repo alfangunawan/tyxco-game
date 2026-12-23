@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import type { P2 } from '../map/types.ts'
 import { circle, convoy, lane, opening, type Pose } from '../player/cast.ts'
 import { WALK_SPEED } from '../player/movement.ts'
@@ -8,6 +9,10 @@ import { distance, type Scene, type Session } from './session.ts'
 /** Teman yang tertinggal sejauh ini langsung menunggu di tempat berikutnya (m). */
 const OUT_OF_SIGHT = 30
 const TALK_DISTANCE = 2.5
+/** Kursi penguji di ruang sidang. */
+const CHAIR: Partial<Record<CastId, string>> = { hendra: 'penguji1', ratna: 'penguji2', surya: 'penguji3' }
+/** Yang mendampingi pemain di samping layar. */
+const TEAM: CastId[] = ['alifio', 'zharif']
 type Spot = { pos: P2; heading: number; pose: Pose; y: number }
 export type Staging = ReturnType<typeof createStaging>
 
@@ -19,6 +24,21 @@ export function createStaging(g: Session, places: Places) {
   /** Adegan yang sedang disiapkan: tempat setiap teman, dan tempat pemain bila mereka berdiri. */
   let staged: { scene: Scene; spots: Map<CastId, Spot>; slot: P2 | null; center: P2 } | null = null
   const settle = (id: CastId) => { const { pos, heading, pose, y } = staged!.spots.get(id)!; cast.place(id, pos, heading, pose, y) }
+
+  /** Ruang sidang: penguji di mejanya, tim di samping layar, dan sisanya di kursi penonton. */
+  const hearing = (ids: CastId[]) => {
+    const { spots, seats } = g.here.room!, audience = ids.filter((id) => !CHAIR[id] && !TEAM.includes(id))
+    return ids.map((id) => {
+      const chair = CHAIR[id], beside = TEAM.indexOf(id)
+      return chair ? { ...spots[chair], pose: 'duduk' as const } : beside >= 0 ? { ...spots[`tim${beside + 1}`], pose: 'berdiri' as const } : { ...seats[audience.indexOf(id) + 1], pose: 'duduk' as const }
+    })
+  }
+  /** Pemain di belakang podium, dan kamera melihat seisi ruangan dari belakangnya. */
+  const present = () => {
+    const { pos, heading } = g.here.room!.spots.penyaji
+    g.mover = { pos: [...pos], heading, speed: 0 }
+    g.shot = { eye: new THREE.Vector3(-3.05, 1.95, -4.15), look: new THREE.Vector3(0.7, 0.75, 0.6) }
+  }
 
   /**
    * Menaruh teman di adegan berikutnya. Yang masih terlihat pemain berjalan ke sana lewat jalan;
@@ -35,11 +55,12 @@ export function createStaging(g: Session, places: Places) {
     const center = seats ? seats[0].pos : places.meetingAt(scene.at)
     const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
     const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: here.room?.lounge ? 'lesehan' as const : 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
-    const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
+    const formal = roomOf(scene.at) === 'sidang', spots = formal ? hearing(ids) : seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
     staged = {
-      scene, center, slot: seats ? null : free(opening(center, toward, n)),
+      scene, center, slot: formal ? [...here.room!.spots.penyaji.pos] : seats ? null : free(opening(center, toward, n)),
       spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
     }
+    if (formal) { for (const id of ids) settle(id); return present() }
     for (const [i, id] of ids.entries()) {
       const now = cast.where(id), { pos } = staged.spots.get(id)!
       if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
@@ -73,6 +94,7 @@ export function createStaging(g: Session, places: Places) {
   }
   /** Pemain masuk ke lingkaran, dan kamera menyorot semuanya dari samping belakangnya. */
   const frame = () => {
+    if (g.room === 'sidang') return present()
     const { spots, slot, center } = staged!
     if (slot) g.mover = { pos: slot, heading: Math.atan2(center[0] - slot[0], center[1] - slot[1]), speed: 0 }
     const { pos, heading } = g.seat ?? g.mover, all = [pos, ...[...spots.values()].map((s) => s.pos)]
