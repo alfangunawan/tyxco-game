@@ -103,7 +103,7 @@ async function bab2() {
   await walk(page, route(from, await get<P2>(page, 'goal()')), undefined, () => Date.now() > until); await shot(page, 'berangkat')
   await press(page, /^E - Ikut rombongan/)
   await page.waitForFunction('__test.step() === "ngobrol"', null, { timeout: 20_000 }); await idle(page)
-  await press(page, /^E - Duduk/); await talk(page, 'warteg')
+  await press(page, /^E - Duduk/); await talk(page, 'warteg'); await talk(page, 'nama')
   await photo(page, 'potret2')
   await page.getByRole('heading', { name: 'Anak Kos' }).waitFor(); await shot(page, 'semester3'); await idle(page)
   console.log(`bab 2 selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; status`, JSON.stringify(await get(page, 'status()')))
@@ -132,15 +132,17 @@ async function ride(page: Page, name: string, goal: P2, until: () => Promise<boo
     stuck = gone < 0.03 ? stuck + 1 : 0
     if (stuck > 20) {
       console.log(name, 'motor mentok di', b.pos.map(Math.round), 'menuju', path[i].map(Math.round))
-      if (++retries > 12) throw new Error('motor mentok berkali-kali')
-      // Mundur lurus, lalu lewat sisi lain rintangannya; sisinya bergantian.
-      await hold('KeyW', false); await hold('KeyA', false); await hold('KeyD', false); await hold('KeyS', true)
-      await page.waitForTimeout(2200)
-      await hold('KeyS', false)
-      const back = (await bike(page)).pos, side = retries % 2 ? 1 : -1, long = apart(path[i], back) || 1, u = (path[i][0] - back[0]) / long, v = (path[i][1] - back[1]) / long
+      if (++retries > 20) throw new Error('motor mentok berkali-kali')
+      // Mundur sambil memutar moncong ke tujuan; tiap percobaan keempat mundur lurus, lalu lewat sisi lain rintangannya.
+      const veer = Math.sin(Math.atan2(path[i][0] - b.pos[0], path[i][1] - b.pos[1]) - b.heading), straight = retries % 4 === 0
+      await hold('KeyW', false); await hold('KeyA', !straight && veer < 0); await hold('KeyD', !straight && veer >= 0); await hold('KeyS', true)
+      await page.waitForTimeout(straight ? 2200 : 1300)
+      await hold('KeyS', false); await hold('KeyA', false); await hold('KeyD', false)
+      stuck = 0
+      if (!straight) continue
+      const back = (await bike(page)).pos, side = retries % 8 ? 1 : -1, long = apart(path[i], back) || 1, u = (path[i][0] - back[0]) / long, v = (path[i][1] - back[1]) / long
       path.splice(i, 0, [back[0] + u * 3 - v * side * 2, back[1] + v * 3 + u * side * 2])
       detour = Date.now() + 5000
-      stuck = 0
       continue
     }
     // Tikungan tajam, misalnya ke mulut gang, diambil pelan dan tidak dipotong.
@@ -209,13 +211,13 @@ async function arrange(page: Page, name: string) {
   }
 }
 /** Percakapan atau pesan sampai tertutup; tawaran mengulang mini-game ditolak. */
-async function chat(page: Page, name: string, title: string) {
+async function chat(page: Page, name: string, title: string, quick: boolean) {
   const box = page.getByRole('dialog', { name: title })
-  await page.waitForTimeout(500); await shot(page, name)
+  if (!quick) { await page.waitForTimeout(500); await shot(page, name) }
   for (let i = 0; i < 60 && (await box.isVisible()); i++) {
     const first = box.getByRole('button', { name: /^1/ })
     await page.keyboard.press(!(await first.count()) ? 'KeyE' : /lagi/i.test(await first.innerText()) ? 'Digit2' : 'Digit1')
-    await page.waitForTimeout(150)
+    await page.waitForTimeout(quick ? 30 : 150)
   }
 }
 async function leave(page: Page) {
@@ -253,13 +255,21 @@ async function story(page: Page, last: number, quick = false, mission: string | 
   let state = '', since = Date.now()
   for (;;) {
     // Potret menahan permainan sampai ditutup.
-    await page.waitForFunction("!__test.busy() || [...document.querySelectorAll('img')].some((i) => i.alt.startsWith('Potret') && i.checkVisibility())", null, { timeout: 40_000 })
+    await page.waitForFunction("!__test.busy() || [...document.querySelectorAll('img')].some((i) => i.alt.startsWith('Potret') && i.checkVisibility()) || [...document.querySelectorAll('button')].some((b) => b.textContent === 'E - Lewati')", null, { timeout: 40_000 })
+    // Setelah kredit ceritanya tamat.
+    if ((await get(page, 'mission()')) === null && !(await get(page, 'busy()'))) return
     // Yang tidak maju-maju dihentikan dengan keterangan, bukan ditunggu sampai batas waktu.
-    const fresh = await page.evaluate('JSON.stringify([__test.mission(), __test.step(), __test.room(), __test.player().pos.map(Math.round), __test.kuis()?.nomor, __test.lab()?.soal])') as string + (await windows(page)).join()
+    const fresh = await page.evaluate('JSON.stringify([__test.mission(), __test.step(), __test.room(), __test.player().pos.map(Math.round), __test.kuis()?.nomor, __test.lab()?.soal, __test.panggung().fase])') as string + (await windows(page)).join()
     if (fresh !== state) { state = fresh; since = Date.now() }
     if (mission && (await get(page, 'mission()')) !== mission) return
     if (Date.now() - since > 20_000) throw new Error(`macet: ${state}`)
-    const now = await step(page), open = await windows(page), semester = (await get<{ nilai: number[] }>(page, 'status()')).nilai.length, name = `bab${semester}`
+    const now = await step(page), open = await windows(page), semester = (await get<{ nilai: number[] }>(page, 'status()')).nilai.length, name = (await get<{ bab: number }>(page, 'saved()')).bab === 8 ? 'wisuda' : `bab${semester}`
+    if (await page.getByRole('button', { name: 'E - Lewati' }).isVisible()) {
+      // Putaran kenangan dan kredit ditonton sebentar, lalu dilewati.
+      for (const i of [1, 2]) { await page.waitForTimeout(3500); await shot(page, `${name}-${now}${i}`) }
+      await page.keyboard.press('KeyE'); await page.waitForTimeout(800)
+      continue
+    }
     if (await page.getByRole('img', { name: /^Potret/ }).isVisible()) {
       await page.waitForTimeout(700); await shot(page, `${name}-potret`)
       await page.keyboard.press('KeyE'); await page.waitForTimeout(600)
@@ -267,12 +277,12 @@ async function story(page: Page, last: number, quick = false, mission: string | 
       continue
     }
     const title = open.find((t) => t === 'Percakapan' || t === 'Pesan')
-    if (title) { await chat(page, `${name}-${now}-${Date.now() % 1000}`, title); continue }
+    if (title) { await chat(page, `${name}-${now}-${Date.now() % 1000}`, title, quick); continue }
     if (open.includes('Presentasi') || open.includes('Sidang')) { await quiz(page, name); continue }
     if (open.includes('Argumen TA')) { await arrange(page, name); continue }
     const moved = async () => (await step(page)) !== now
     if (now === 'pesan') {
-      if (await get(page, 'riding()')) { await press(page, /^E - Turun/); await page.waitForTimeout(300) }
+      // HP bisa dibuka di atas motor yang berhenti.
       await press(page, /^E - Buka HP/); await page.waitForTimeout(300)
     } else if (now === 'ngobrol') {
       if (await get(page, 'riding()')) { await press(page, /^E - Turun/); await page.waitForTimeout(300) }
@@ -288,9 +298,17 @@ async function story(page: Page, last: number, quick = false, mission: string | 
       }
       if (await hint(page, ready)) { await page.keyboard.press('KeyE'); await page.waitForTimeout(300) }
     } else if (now === 'pergi') {
-      if (quick) { if (await get(page, 'room()')) { await get(page, 'toExit()'); await press(page, /^E - Keluar/); await page.waitForTimeout(300); await idle(page) } await get(page, 'toGoal()'); await page.waitForTimeout(300) }
-      else await go(page, name, await get<P2>(page, 'goal()'), moved)
+      if (await hint(page, /^E - Masuk aula/)) { await page.keyboard.press('KeyE'); await page.waitForTimeout(400) }
+      else if (quick) { if (await get(page, 'room()')) { await get(page, 'toExit()'); await press(page, /^E - Keluar/); await page.waitForTimeout(300); await idle(page) } await get(page, 'toGoal()'); await page.waitForTimeout(300) }
+      else await go(page, name, await get<P2>(page, 'goal()'), async () => (await moved()) || hint(page, /^E - Masuk aula/))
     } else if (now === 'main') {
+      if ((await get<{ fase: string | null }>(page, 'panggung()')).fase === 'jalan') {
+        if (quick) await get(page, 'toRector()')
+        // Dari kursi depan ke tangga barat, naik, lalu ke tengah panggung.
+        else await walk(page, [[0, -6.9], [-7.5, -6.9], [-7.5, -9.6], [-7.5, -11.3], [-1, -11.3]], undefined, () => hint(page, /^E - Terima ijazah/))
+        await press(page, /^E - Terima ijazah/); await page.waitForTimeout(1500); await shot(page, `${name}-panggung`)
+        continue
+      }
       const target = (await get<{ tujuan: P2 | null } | null>(page, 'antar()'))?.tujuan
       if (!target) { await page.waitForTimeout(200); continue }
       if (quick) { await get(page, 'toDrop()'); await page.waitForTimeout(300); continue }
@@ -307,21 +325,33 @@ const chapter = (n: number, misi?: number) => async () => {
   console.log(`bab ${n}${misi === undefined ? '' : ` misi ${misi + 1}`} selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; status`, JSON.stringify(await get(page, 'status()')))
 }
 
-/** Dari simpanan tamat bab 2 sampai akhir bab 8 tanpa memuat ulang, dengan jalan pintas. Potret lama harus utuh. */
+/** Hari wisuda dari kamar kos sampai kredit, hanya dengan tombol. */
+async function wisuda() {
+  const page = await open('wisuda', { ...ROAM, nama: 'Budi', bab: 8, status: { nilai: [3.4, 3.4, 3.4, 3.4, 3.4, 3.4, 3.4, 3.6], energi: 90, uang: 1500, relasi: 60 }, pilihan: { ...SAVES[8], sidang: 'lulus' } }), began = Date.now()
+  await idle(page)
+  await story(page, 99)
+  await page.waitForTimeout(800); await shot(page, 'tamat')
+  console.log(`wisuda selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; julukan`, (await get<{ pilihan: { julukan?: string } }>(page, 'saved()')).pilihan.julukan)
+}
+
+/** Dari simpanan tamat bab 2 sampai kredit tanpa memuat ulang, dengan jalan pintas. Potret lama harus utuh. */
 async function sambung() {
   const page = await open('sambung', { ...ROAM, nama: 'Budi', bab: 2, status: { nilai: [3.4, 3.4], energi: 90, uang: 1500, relasi: 60 } }, { 0: 'data:image/jpeg;base64,AAAA', 1: 'data:image/jpeg;base64,BBBB' }), began = Date.now()
-  await story(page, 8, true)
-  await page.getByRole('heading', { name: 'Hari Wisuda' }).waitFor(); await shot(page, 'wisuda')
+  await story(page, 99, true)
   const album = await page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('potret') ?? '{}') as Record<string, string>).map(([k, v]) => [k, v.length] as const))
   const old = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('potret')!); return a[0]?.endsWith('AAAA') && a[1]?.endsWith('BBBB') })
   console.log(`sambung selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; potret`, JSON.stringify(album), 'potret lama utuh:', old)
-  if (album.length !== 8 || !old) process.exitCode = 1
+  const end = await get<{ bab: number; pilihan: Record<string, string>; status: { nilai: number[]; relasi: number } }>(page, 'saved()'), ipk = end.status.nilai.reduce((a, b) => a + b, 0) / end.status.nilai.length
+  const fits = ipk >= 3.505 ? 'Cumlaude' : end.pilihan.lomba === 'menang' ? 'Founder' : null
+  console.log('julukan', end.pilihan.julukan, 'IPK', ipk.toFixed(2), 'lomba', end.pilihan.lomba, 'bab', end.bab)
+  if (album.length !== 9 || !old || end.bab !== 9 || (fits && end.pilihan.julukan !== fits)) { console.log('sambung TIDAK SESUAI'); process.exitCode = 1 }
 }
 
-const flows = { bab1, bab2, motor: riding, bab3: chapter(3), bab4: chapter(4), bab5: chapter(5), bab6: chapter(6, 0), bab6b: chapter(6, 1), bab7: chapter(7), bab8: chapter(8), sambung }
+const flows = { bab1, bab2, motor: riding, bab3: chapter(3), bab4: chapter(4), bab5: chapter(5), bab6: chapter(6, 0), bab6b: chapter(6, 1), bab7: chapter(7), bab8: chapter(8), wisuda, sambung }
 if (!chosen.length || chosen.length > 3 || chosen.some((c) => !(c in flows))) { console.log('Pilih satu sampai tiga alur:', Object.keys(flows).join(' ')); process.exit(1) }
 // Bot yang tersangkut tidak boleh berjalan selamanya.
-setTimeout(() => { console.log('GAGAL: melewati 5 menit'); process.exit(1) }, 300_000).unref()
+const minutes = chosen.some((f) => f === 'sambung' || f === 'bab6') ? 8 : 5
+setTimeout(() => { console.log(`GAGAL: melewati ${minutes} menit`); process.exit(1) }, minutes * 60_000).unref()
 await Promise.all(Object.entries(flows).filter(([name]) => chosen.includes(name)).map(([name, run]) =>
   run().catch(async (e) => {
     console.log(name, 'GAGAL:', (e as Error).message.split('\n').slice(0, 4).join(' '))
