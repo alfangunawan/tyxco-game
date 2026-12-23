@@ -31,7 +31,7 @@ export class StartScreen {
     this.go.disabled = true
     form.append(
       el('judul', 'Perjalanan Mahasiswa', 'h1'), el('kalimat', 'Hari pertama PKKMB. Ada yang melambai di tepi danau.', 'p'),
-      label, input, this.go, el('kendali', 'WASD jalan · Shift lari · Mouse melihat · E ngobrol dan naik motor · Esc menu', 'p'),
+      label, input, this.go, el('kendali', 'WASD jalan · Shift lari · Mouse melihat · E ngobrol dan naik motor · M peta · Esc menu', 'p'),
     )
     this.screen.append(form)
     root.append(this.screen)

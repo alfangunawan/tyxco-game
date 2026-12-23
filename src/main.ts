@@ -16,6 +16,7 @@ import { ario as arioScript, arioLagi } from './story/ario.ts'
 import { Dialogue } from './story/dialogue.ts'
 import { Hud } from './ui/hud.ts'
 import { PauseMenu, StartScreen } from './ui/menu.ts'
+import { Minimap } from './ui/minimap.ts'
 import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
@@ -146,6 +147,7 @@ async function start() {
   const motor = createMotor()
   motor.update(bike, 0)
   const [player, friend] = photo ? [] : await Promise.all([loadCharacter('pemain'), loadCharacter('ario')])
+  const minimap = photo ? null : new Minimap(ui, map)
   const menu = new PauseMenu(ui, quality, () => {
     const from = riding ? bike.pos : mover.pos
     const pos = walls.nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
@@ -156,9 +158,10 @@ async function start() {
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
   const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
   const arioDistance = () => Math.hypot(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
-  const canTalk = () => playing && !talk && !riding && !menu.open && arioDistance() < TALK_DISTANCE
-  const canMount = () => playing && !talk && !menu.open && !riding && Math.hypot(mover.pos[0] - bike.pos[0], mover.pos[1] - bike.pos[1]) < MOUNT_DISTANCE
-  const canDismount = () => riding && !menu.open && Math.abs(bike.speed) < DISMOUNT_SPEED
+  const paused = () => menu.open || minimap?.big === true
+  const canTalk = () => playing && !talk && !riding && !paused() && arioDistance() < TALK_DISTANCE
+  const canMount = () => playing && !talk && !paused() && !riding && Math.hypot(mover.pos[0] - bike.pos[0], mover.pos[1] - bike.pos[1]) < MOUNT_DISTANCE
+  const canDismount = () => riding && !paused() && Math.abs(bike.speed) < DISMOUNT_SPEED
   const mount = () => {
     if (!player) return
     riding = true
@@ -179,6 +182,14 @@ async function start() {
     follow.reach = 3.2
   }
   const showMenu = () => { menuShownAt = performance.now(); bike = { ...bike, speed: 0 }; menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
+  const toggleMap = () => {
+    if (!minimap || !playing || talk || menu.open) return
+    minimap.toggleBig()
+    if (!minimap.big) return lock()
+    bike = { ...bike, speed: 0 }
+    hud.askClick(false)
+    document.exitPointerLock()
+  }
   const refresh = () => {
     hud.showLine(talk?.current ?? null)
     if (talk && !talk.current) { talk = null; lock() }
@@ -191,20 +202,22 @@ async function start() {
     addToWorld(friend.object)
     addToWorld(motor.object)
     friend.object.position.set(arioAt[0], 0, arioAt[1])
-    canvas.addEventListener('click', () => { if (playing && !talk && !menu.open) lock() })
+    canvas.addEventListener('click', () => { if (playing && !talk && !paused()) lock() })
     // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) hud.askClick(false)
-      if (!document.pointerLockElement && playing && !talk && !menu.open) showMenu()
+      if (!document.pointerLockElement && playing && !talk && !paused()) showMenu()
     })
     menu.onClose = () => { if (!talk) lock() }
     hud.onAdvance = advance
     hud.onChoice = input.onChoice = choose
     input.onMenu = () => {
       if (!playing) return
+      if (minimap?.big) return toggleMap()
       if (!menu.open) showMenu()
       else if (performance.now() - menuShownAt > 300) menu.close()
     }
+    input.onMap = toggleMap
     input.onInteract = () => {
       if (talk) return advance()
       if (canDismount()) return getOff()
@@ -228,7 +241,7 @@ async function start() {
     last = now
     if (bench?.update(camera, dt)) bench = null
     if (player && friend) {
-      const controls = playing && !talk && !menu.open ? input.state() : STILL
+      const controls = playing && !talk && !paused() ? input.state() : STILL
       if (riding) {
         bike = ride(bike, controls, dt, walls)
         mover = { pos: bike.pos, heading: bike.heading, speed: 0 }
@@ -260,6 +273,7 @@ async function start() {
         camera.updateProjectionMatrix()
         view.csm.updateFrustums()
       }
+      if (playing) minimap?.update(mover.pos, mover.heading, bike.pos)
       eye.set(mover.pos[0], 0, mover.pos[1])
       follow.update(eye, dt, buildings)
     }

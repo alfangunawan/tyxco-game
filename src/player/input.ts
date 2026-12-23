@@ -5,6 +5,7 @@ const isTyping = (e: Event) => typeof HTMLElement !== 'undefined' && e.target in
 export class Input {
   onInteract?: () => void
   onMenu?: () => void
+  onMap?: () => void
   onChoice?: (index: number) => void
   private held = new Set<string>()
 
@@ -16,6 +17,7 @@ export class Input {
       if (e.metaKey || e.code.startsWith('Meta')) return this.held.clear()
       if (!e.repeat) {
         if (e.code === 'KeyE') this.onInteract?.()
+        if (e.code === 'KeyM') this.onMap?.()
         if (e.code === 'Escape') this.onMenu?.()
         const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
         if (digit) this.onChoice?.(Number(digit[1]) - 1)

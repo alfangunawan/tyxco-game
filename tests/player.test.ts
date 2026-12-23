@@ -52,3 +52,10 @@ test('posisi di luar peta ditarik ke batas', () => {
   expect(keepInWorld([5000, 0])).toEqual([WORLD.maxX, 0])
   expect(keepInWorld([1, 2])).toEqual([1, 2])
 })
+test('M membuka peta sekali per tekanan', () => {
+  const t = new EventTarget(), i = new Input(t)
+  let count = 0
+  i.onMap = () => { count++ }
+  for (const repeat of [false, true]) t.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyM', repeat }))
+  expect(count).toBe(1)
+})

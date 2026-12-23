@@ -25,3 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .ucapan { font-size: 18px; margin-bottom: 4px; overflow-wrap: anywhere; }
 .klik { top: 12%; bottom: auto; }
 .laju { position: absolute; right: 24px; bottom: 44px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
+.peta { position: absolute; top: 16px; right: 16px; border-radius: 10px; box-shadow: 0 0 0 2px rgb(244 241 232 / 0.7), 0 4px 16px rgb(0 0 0 / 0.4); }
+.layar-peta { position: absolute; inset: 0; }
+.peta-besar { display: block; }
+.petunjuk-peta { position: absolute; left: 16px; bottom: 12px; padding: 6px 12px; border-radius: 6px; background: rgb(18 26 23 / 0.85); font-size: 14px; }
