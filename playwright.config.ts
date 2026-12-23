@@ -3,7 +3,9 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000,
-  workers: 1,
+  // Dua game sekaligus masih ringan bagi laptop; pengukuran fps memakai tools/bench.ts secara terpisah.
+  workers: 2,
+  fullyParallel: true,
   use: {
     baseURL: 'http://localhost:5178',
     channel: 'chrome',

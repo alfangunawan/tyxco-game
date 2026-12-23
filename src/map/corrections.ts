@@ -1,3 +1,4 @@
+import { PLACES } from './places.ts'
 import type { Building, MapData } from './types.ts'
 
 /**
@@ -20,6 +21,8 @@ const tokongNanas: Building = {
 export function applyCorrections(map: MapData): MapData {
   const buildings = map.buildings
     .filter((b) => b.id !== CANOPY && b.id !== REKTORAT_CANOPY && b.id !== TOKONG_NANAS)
-    .map((b) => (b.id === GEDUNG_DAMAR ? { ...b, name: 'Gedung Damar', levels: 3, height: 10.5 } : b))
+    .map((b) => (b.id === GEDUNG_DAMAR ? { ...b, name: 'Gedung Damar', levels: 3, height: 10.5 }
+      // Foto pemilik memperlihatkan satu lantai.
+      : b.id === PLACES.tanjakan ? { ...b, levels: 1, height: 3.5 } : b))
   return { ...map, buildings: [...buildings, tokongNanas] }
 }

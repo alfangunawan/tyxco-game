@@ -12,10 +12,10 @@ const NEAR_LAMP = 38, FAR_LAMP = 260
 
 export interface SignSpot { text: string; pos: P2; facing: number }
 
-interface Ground { solid: Collider; onRoad(p: P2, margin: number): boolean }
+export interface Ground { solid: Collider; onRoad(p: P2, margin: number): boolean }
 
 /** Kumpulan pemeriksa letak: bangunan dan air, serta jalan menurut lebarnya. */
-function groundOf(map: MapData): Ground {
+export function groundOf(map: MapData): Ground {
   const widths = [...new Set(map.roads.map((r) => r.width))]
   const byWidth = widths.map((w) => [w, new Collider([], map.roads.filter((r) => r.width === w).map((r) => r.line))] as const)
   return {

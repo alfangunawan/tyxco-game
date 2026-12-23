@@ -4,6 +4,7 @@ import { Bench, BENCH_SPOTS } from './bench.ts'
 import { savedQuality, settingsFor } from './core/quality.ts'
 import { loadModel, loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
+import { PLACES } from './map/places.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera } from './player/camera.ts'
 import { loadCharacter } from './player/character.ts'
@@ -24,6 +25,8 @@ import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
 import { buildPlants, scatter } from './world/plants.ts'
 import { buildingSigns, createLamps, createSigns, lampSpots } from './world/street.ts'
+import { createSukabirus } from './world/sukabirus.ts'
+import { createTanjakan, createWartegDanis } from './world/warung.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
 
 const DANAU_GALAU = 196663971
@@ -90,10 +93,24 @@ async function start() {
   }
   await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
-  const solids = map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.solids?.(b) ?? [b.ring])
+  // Tekstur warung baru dipasang saat didekati; sebelum itu cat polos.
+  const plaster = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
+  const tin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 })
+  const floor = new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.5 })
+  const paint = { wall: plaster, tin, floor, tiles }
+  const place = (id: number) => map.buildings.find((b) => b.id === id)!
+  const shops = [createTanjakan(place(PLACES.tanjakan), paint), createWartegDanis(place(PLACES.wartegDanis), paint)]
+  const shopIds = new Set<number>([PLACES.tanjakan, PLACES.wartegDanis])
+  /** Lantai dan plafon warung; di luar warung tanahnya datar. */
+  const ground = {
+    height: (p: P2) => Math.max(...shops.map((s) => s.height(p))),
+    ceiling: (p: P2) => Math.min(...shops.map((s) => s.ceiling(p))),
+  }
+
+  const solids = map.buildings.filter((b) => !shopIds.has(b.id)).flatMap((b) => LANDMARKS.get(b.id)?.solids?.(b) ?? [b.ring])
   const waters = map.water.map((w) => w.ring)
-  const collider = new Collider([...solids, ...waters])
-  const buildings = new Collider(solids)
+  const collider = new Collider([...solids, ...waters, ...shops.map((s) => s.plot)])
+  const buildings = new Collider([...solids, ...shops.flatMap((s) => s.walls)])
   const narrow = new Collider([], map.roads.filter((r) => r.width <= 2).map((r) => r.line))
   const wide = new Collider([], map.roads.filter((r) => r.width > 2).map((r) => r.line))
   const onRoad = (p: P2, margin: number) => narrow.blocked(p, 1 + margin) || wide.blocked(p, 3 + margin)
@@ -112,7 +129,8 @@ async function start() {
     createSigns(signs, wall),
     lamps.group,
     buildGround(map, { grass, asphalt, paving }),
-    buildBuildings(map.buildings, new Set(LANDMARKS.keys()), { wall, roof: tiles, trim }),
+    ...shops.map((s) => s.group),
+    buildBuildings(map.buildings, new Set([...LANDMARKS.keys(), ...shopIds]), { wall, roof: tiles, trim }),
     ...map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.create(b, wall, tiles) ?? []),
     plants.group,
     ...lakes.map((l) => l.group),
@@ -130,6 +148,8 @@ async function start() {
     scene.add(object)
   }
   world.forEach(addToWorld)
+  const street = createSukabirus(map, shops, paint, plaster, addToWorld)
+  addToWorld(street.group)
 
   const spot = BENCH_SPOTS.find(([name]) => name === params.get('lokasi')) ?? BENCH_SPOTS[1]
   const [x, z, up = 1.7] = params.get('titik')?.split(',').map(Number) ?? [spot[1], spot[2]]
@@ -137,10 +157,13 @@ async function start() {
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
   const arioAt = collider.nearestFree(ARIO, 0.8)
-  const walls = new Collider(
-    [...solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)), post(arioAt, 0.25)], [],
-    { rings: waters, bridges: map.roads },
-  )
+  const obstacles = [
+    ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)), post(arioAt, 0.25),
+  ]
+  const water = { rings: waters, bridges: map.roads }
+  const walls = new Collider(obstacles, [], water)
+  /** Motor tidak boleh masuk lewat pintu warung. */
+  const rideWalls = new Collider([...obstacles, ...shops.map((s) => s.doorway)], [], water)
   const input = new Input(window)
   const follow = new FollowCamera(camera, canvas)
   let mover: Mover = { pos: walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 }
@@ -155,7 +178,7 @@ async function start() {
   const minimap = photo ? null : new Minimap(ui, map)
   const menu = new PauseMenu(ui, quality, () => {
     const from = riding ? bike.pos : mover.pos
-    const pos = walls.nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
+    const pos = (riding ? rideWalls : walls).nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
     if (riding) bike = { ...bike, pos, speed: 0 }
     mover = { ...mover, pos, speed: 0 }
   })
@@ -248,9 +271,10 @@ async function start() {
     if (player && friend) {
       const controls = playing && !talk && !paused() ? input.state() : STILL
       if (riding) {
-        bike = ride(bike, controls, dt, walls)
+        bike = ride(bike, controls, dt, rideWalls)
         mover = { pos: bike.pos, heading: bike.heading, speed: 0 }
         motor.update(bike, dt)
+        motor.object.position.y = ground.height(bike.pos)
         player.update(dt)
         if (Math.abs(bike.speed) > 1) follow.settle(bike.heading, dt)
       } else {
@@ -262,7 +286,7 @@ async function start() {
       const toPlayer = Math.atan2(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
       if (!riding) {
         if (talk) mover.heading = turnToward(mover.heading, toPlayer + Math.PI, dt * 6)
-        player.object.position.set(mover.pos[0], 0, mover.pos[1])
+        player.object.position.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
         player.object.rotation.y = mover.heading
         player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
         player.update(dt, mover.speed)
@@ -279,11 +303,12 @@ async function start() {
         view.csm.updateFrustums()
       }
       if (playing) minimap?.update(mover.pos, mover.heading, bike.pos)
-      eye.set(mover.pos[0], 0, mover.pos[1])
-      follow.update(eye, dt, buildings)
+      eye.set(mover.pos[0], ground.height(mover.pos), mover.pos[1])
+      follow.update(eye, dt, buildings, ground)
     }
     plants.update(camera.position)
     lamps.update(camera.position)
+    street.update(camera.position)
     lakes.forEach((lake) => lake.update(dt))
     view.render(dt)
     if (document.body.dataset.ready !== '1') {
@@ -303,6 +328,14 @@ async function start() {
         openRoad: () => { bike = { ...bike, pos: [-90, -304.65], heading: -Math.PI / 2, speed: 0 }; motor.update(bike, 0) },
         distance: (d: number) => { follow.reach = d },
         nearArio: () => { mover = { ...mover, pos: walls.nearestFree([arioAt[0] + 1.2, arioAt[1] + 1.2], RADIUS), speed: 0 } },
+        atShop: (i: number) => {
+          const { door, inside } = shops[i], dx = door[0] - inside[0], dz = door[1] - inside[1], d = Math.hypot(dx, dz)
+          mover = { ...mover, pos: [door[0] + (dx / d) * 7, door[1] + (dz / d) * 7], speed: 0 }
+          follow.yaw = Math.atan2(dx, dz)
+        },
+        inShop: (i: number) => Math.hypot(mover.pos[0] - shops[i].inside[0], mover.pos[1] - shops[i].inside[1]) < 1,
+        furnished: () => street.furnished,
+        floor: () => ground.height(mover.pos),
         stuck: () => walls.blocked(mover.pos, RADIUS - 0.01),
         time: () => time,
         name: () => name,
