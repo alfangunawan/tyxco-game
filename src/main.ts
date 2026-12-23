@@ -18,6 +18,7 @@ import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows, NIGHT } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
+import { kosLamps } from './world/kos.ts'
 import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
 import { createNight } from './world/night.ts'
@@ -148,7 +149,7 @@ async function start() {
   camera.position.set(x, up, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
-  const night = createNight([...lampsAt.map((pos) => ({ pos, height: LAMP_HEIGHT, power: 24 })), ...poleLamps(map), ...shops.flatMap((s) => s.lamps)])
+  const night = createNight([...lampsAt.map((pos) => ({ pos, height: LAMP_HEIGHT, power: 24 })), ...poleLamps(map), ...shops.flatMap((s) => s.lamps), ...kosLamps(place(PLACES.kos))])
   const rain = createRain(), wetRoad = wetness([asphalt, paving]), wetGrass = wetness([grass], 0.7, 1), motor = createMotor()
   outdoors.add(night.group, rain.object)
   let time = first

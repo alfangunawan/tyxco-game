@@ -13,8 +13,8 @@ const gap = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 /** Karakter tanpa model, seperti kapsul pengganti saat berkasnya gagal dimuat. */
 function stub() {
-  const seen = { action: 'idle' as Action, gesture: null as string | null }
-  const c: Character = { object: new THREE.Group(), play(a) { seen.action = a }, gesture(a) { seen.gesture = a }, update() {}, ride() {}, async loadRest() {} }
+  const seen = { action: 'idle' as Action, gesture: null as string | null, low: false }
+  const c: Character = { object: new THREE.Group(), play(a) { seen.action = a }, gesture(a) { seen.gesture = a }, update() {}, ride() {}, lounge(on) { seen.low = on }, async loadRest() {} }
   return { c, seen }
 }
 async function cast() {
@@ -68,11 +68,28 @@ test('yang bicara memberi isyarat, yang duduk tetap duduk', async () => {
   it.place('ario', [0, 0], 0, 'duduk', 0.5)
   it.speaker = 'ario'
   it.update(0.1, [0, 3])
-  expect(all.get('ario')!.seen).toEqual({ action: 'sit', gesture: 'talk' })
+  expect(all.get('ario')!.seen).toEqual({ action: 'sit', gesture: 'talk', low: false })
   expect(all.get('ario')!.c.object.position.y).toBe(0.5)
   it.speaker = null
   it.update(0.1, [0, 3])
   expect(all.get('ario')!.seen.gesture).toBeNull()
+})
+test('duduk lesehan memakai gerak duduk yang direndahkan, dan bangun saat berdiri lagi', async () => {
+  const { it, all } = await cast()
+  it.place('ario', [0, 0], 0, 'lesehan')
+  it.update(0.1, [0, 3])
+  expect(all.get('ario')!.seen).toMatchObject({ action: 'sit', low: true })
+  expect(it.standing()).toEqual([])
+  it.place('ario', [0, 0], 0, 'berdiri')
+  expect(all.get('ario')!.seen).toMatchObject({ action: 'idle', low: false })
+})
+test('bertepuk tangan dan bersorak bisa diatur per orang', async () => {
+  const { it, all } = await cast()
+  it.place('ario', [0, 0], 0, 'berdiri')
+  it.place('danis', [1, 0], 0, 'duduk')
+  it.mood.set('ario', 'cheer').set('danis', 'clap')
+  it.update(0.1, [0, 3])
+  expect([all.get('ario')!.seen.gesture, all.get('danis')!.seen.gesture]).toEqual(['cheer', 'clap'])
 })
 test('berjalan mengikuti jalur sampai ujung lalu berdiri', async () => {
   const { it, all } = await cast()

@@ -104,7 +104,15 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
           g.seat = seats[0]
         }
       },
-      laugh: (id: CastId) => cast.laughing.add(id),
+      /** Menaruh orang di ruangan ini: di kursi, di lantai, atau berdiri. */
+      seatAll: async (ids: CastId[], where: 'seats' | string[]) => {
+        await cast.load(ids)
+        const { room } = g.here, spots = where === 'seats' ? room!.seats.slice(1) : where.map((k) => room!.spots[k])
+        ids.forEach((id, i) => cast.place(id, spots[i].pos, spots[i].heading, room!.lounge ? 'lesehan' : /penguji/.test(where[i]) ? 'duduk' : 'berdiri'))
+      },
+      eye: (eye: [number, number, number] | null, look: [number, number, number] = [0, 0, 0]) => { g.shot = eye && { eye: new THREE.Vector3(...eye), look: new THREE.Vector3(...look) } },
+      mood: (id: CastId, gesture: 'laugh' | 'clap' | 'cheer') => cast.mood.set(id, gesture),
+      laugh: (id: CastId) => cast.mood.set(id, 'laugh'),
       name: () => g.name,
       status: () => g.story.status,
       effect: (e: Effect) => g.story.apply(e),

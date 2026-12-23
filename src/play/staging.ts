@@ -1,5 +1,5 @@
 import type { P2 } from '../map/types.ts'
-import { circle, convoy, lane, opening } from '../player/cast.ts'
+import { circle, convoy, lane, opening, type Pose } from '../player/cast.ts'
 import { WALK_SPEED } from '../player/movement.ts'
 import type { CastId, PlaceId } from '../story/story.ts'
 import type { Places } from './places.ts'
@@ -8,7 +8,7 @@ import { distance, type Scene, type Session } from './session.ts'
 /** Teman yang tertinggal sejauh ini langsung menunggu di tempat berikutnya (m). */
 const OUT_OF_SIGHT = 30
 const TALK_DISTANCE = 2.5
-type Spot = { pos: P2; heading: number; pose: 'berdiri' | 'duduk'; y: number }
+type Spot = { pos: P2; heading: number; pose: Pose; y: number }
 export type Staging = ReturnType<typeof createStaging>
 
 /** Menaruh teman-teman di adegan berikutnya, dan memberangkatkan mereka ke sana. */
@@ -34,8 +34,8 @@ export function createStaging(g: Session, places: Places) {
     const seats = seatsAt(scene.at)
     const center = seats ? seats[0].pos : placeAt(scene.at)
     const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
-    const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
-    const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
+    const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: here.room?.lounge ? 'lesehan' as const : 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
+    const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room?.spots.samping ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
     staged = {
       scene, center, slot: seats ? null : free(opening(center, toward, n)),
       spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
@@ -52,7 +52,7 @@ export function createStaging(g: Session, places: Places) {
     for (const [id, { pos, pose }] of staged.spots) {
       const now = cast.where(id)
       if (!now) continue
-      if (cast.walking(id) ? distance(now, g.mover.pos) > OUT_OF_SIGHT : pose === 'duduk' && distance(now, pos) > 0.01) settle(id)
+      if (cast.walking(id) ? distance(now, g.mover.pos) > OUT_OF_SIGHT : pose !== 'berdiri' && distance(now, pos) > 0.01) settle(id)
     }
   }
   /** Rombongan berangkat duluan dari sekitar pemain. */

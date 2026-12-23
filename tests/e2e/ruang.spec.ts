@@ -4,6 +4,24 @@ import { collectErrors, evaluate, roam } from './helpers.ts'
 type Mover = { pos: [number, number] }
 const away = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
+for (const [id, hint] of [['kos', 'Masuk kos'], ['sidang', 'Masuk ruang sidang']]) {
+  test(`masuk dan keluar ruang ${id}`, async ({ page }) => {
+    const errors = collectErrors(page)
+    await roam(page)
+    const door = await evaluate<[number, number]>(page, `__test.atDoor('${id}')`)
+    await expect(page.getByText(`E - ${hint}`)).toBeVisible()
+    await page.keyboard.press('KeyE')
+    await expect.poll(() => evaluate(page, '__test.room()'), { timeout: 20_000 }).toBe(id)
+    expect(await evaluate(page, '__test.stuck()')).toBe(false)
+    await evaluate(page, '__test.toExit()')
+    await expect(page.getByText('E - Keluar')).toBeVisible()
+    await page.keyboard.press('KeyE')
+    await expect.poll(() => evaluate(page, '__test.room()'), { timeout: 10_000 }).toBe(null)
+    expect(away((await evaluate<Mover>(page, '__test.player()')).pos, door)).toBeLessThan(1.5)
+    expect(errors).toEqual([])
+  })
+}
+
 for (const broken of [false, true]) {
   test(`masuk dan keluar kamar${broken ? ' walau perabot gagal dimuat' : ''}`, async ({ page }) => {
     const errors = collectErrors(page)

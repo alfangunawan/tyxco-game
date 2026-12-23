@@ -3,17 +3,20 @@ import { pointAt } from '../games/barisan.ts'
 import { routeLength } from '../map/route.ts'
 import type { P2 } from '../map/types.ts'
 import type { CastId } from '../story/story.ts'
-import { loadCharacter, type Character } from './character.ts'
+import { loadCharacter, type Character, type Gesture } from './character.ts'
 import { turnToward } from './movement.ts'
 
 const RUN_FROM = 2.6
 const PERSONAL_SPACE = 0.95
 
+/** `lesehan`: bersila di lantai. */
+export type Pose = 'berdiri' | 'duduk' | 'lesehan'
+
 interface Person {
   character: Character
   pos: P2
   heading: number
-  pose: 'berdiri' | 'duduk'
+  pose: Pose
   shown: boolean
   /** Sisa jalur yang sedang dilalui. */
   path: P2[]
@@ -34,7 +37,6 @@ export function circle(center: P2, facing: number, n: number, free: (p: P2) => P
   })
 }
 
-/** Teman-teman pemain: di mana mereka, sedang apa, dan siapa yang bicara. */
 /** Jalur yang digeser `side` meter ke samping. Arahnya diratakan beberapa meter, supaya lajur tidak bertemu di tikungan tajam. */
 function shift(path: P2[], side: number): P2[] {
   const long = routeLength(path), steps = Math.ceil(long)
@@ -63,10 +65,11 @@ export function convoy(path: P2[], n: number): { pos: P2; heading: number; path:
   })
 }
 
+/** Orang-orang di sekitar pemain: di mana mereka, sedang apa, dan siapa yang bicara. */
 export class Cast {
   speaker: CastId | null = null
-  /** Teman yang sedang tertawa. */
-  laughing = new Set<CastId>()
+  /** Isyarat selain berbicara, misalnya tertawa atau bertepuk tangan. */
+  mood = new Map<CastId, Gesture>()
   private people = new Map<CastId, Person>()
   private loading = new Map<CastId, Promise<void>>()
   private rest = false
@@ -107,7 +110,8 @@ export class Cast {
     p.character.object.visible = true
     p.character.object.position.set(pos[0], y, pos[1])
     p.character.object.rotation.y = heading
-    p.character.play(pose === 'duduk' ? 'sit' : 'idle')
+    p.character.play(pose === 'berdiri' ? 'idle' : 'sit')
+    p.character.lounge(pose === 'lesehan')
   }
 
   hide(id: CastId) {
@@ -121,7 +125,9 @@ export class Cast {
 
   walk(id: CastId, path: P2[], speed: number) {
     const p = this.people.get(id)
-    if (p) Object.assign(p, { path: [...path], speed, pose: 'berdiri' })
+    if (!p) return
+    Object.assign(p, { path: [...path], speed, pose: 'berdiri' })
+    p.character.lounge(false)
   }
 
   where(id: CastId): P2 | null {
@@ -160,8 +166,8 @@ export class Cast {
       }
       if (walked) object.position.set(p.pos[0], this.floor(p.pos), p.pos[1])
       object.rotation.y = p.heading
-      p.character.play(moving ? (p.speed < RUN_FROM ? 'walk' : 'run') : p.pose === 'duduk' ? 'sit' : id === waving ? 'wave' : 'idle')
-      p.character.gesture(this.laughing.has(id) ? 'laugh' : id === this.speaker ? 'talk' : null)
+      p.character.play(moving ? (p.speed < RUN_FROM ? 'walk' : 'run') : p.pose !== 'berdiri' ? 'sit' : id === waving ? 'wave' : 'idle')
+      p.character.gesture(this.mood.get(id) ?? (id === this.speaker ? 'talk' : null))
       p.character.update(dt, moving ? p.speed : 0)
     }
   }

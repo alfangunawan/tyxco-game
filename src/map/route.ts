@@ -7,6 +7,8 @@ const JOIN = 25
 const PATH_COST = 2, JOIN_COST = 3
 /** Sedikit lebih lebar dari badan pemain (0,35). */
 const CLEARANCE = 0.45
+/** Banyaknya titik jalan yang dicoba untuk awal dan akhir rute. */
+const TRIES = 40
 
 interface Node { p: P2; near: Map<Node, number>; cut: boolean; cost: number; next: Node | null }
 
@@ -50,14 +52,22 @@ export function createRouter(map: MapData): (from: P2, to: P2) => P2[] {
     }
   }
 
-  let goal: Node | null = null
+  /** Titik jalan di sekitar `p` yang bisa dicapai lurus, tidak di balik gedung, dengan biaya ke sana. */
+  const around = (list: Node[], p: P2, score: (d: number, n: Node) => number) => {
+    const close = list.map((n) => ({ n, d: gap(n.p, p) })).sort((a, b) => a.d - b.d).slice(0, TRIES)
+    const seen = close.filter(({ n }) => clear(p, n.p))
+    // Yang menempel di dinding tidak punya garis bebas; dipakai titik terdekat saja.
+    return (seen.length ? seen : close.slice(0, 1)).map(({ n, d }) => ({ n, cost: score(d * JOIN_COST, n) }))
+  }
+
+  let goal: P2 | null = null
   /** Biaya setiap titik menuju tujuan. Dihitung sekali per tujuan. */
-  const spread = (end: Node) => {
-    if (goal === end) return
-    goal = end
+  const spread = (to: P2) => {
+    if (goal && gap(goal, to) < 0.5) return
+    goal = [...to]
     for (const n of all) { n.cost = Infinity; n.next = null }
-    end.cost = 0
-    const open = new Set([end])
+    const open = new Set<Node>()
+    for (const { n, cost } of around(all.filter((n) => n.near.size), to, (d) => d)) { n.cost = cost; open.add(n) }
     while (open.size) {
       let node: Node | null = null
       for (const n of open) if (!node || n.cost < node.cost) node = n
@@ -70,11 +80,10 @@ export function createRouter(map: MapData): (from: P2, to: P2) => P2[] {
       }
     }
   }
-  const nearest = (list: Node[], score: (n: Node) => number) => list.reduce((a, b) => (score(a) <= score(b) ? a : b))
   return (from, to) => {
-    spread(nearest(all.filter((n) => n.near.size), (n) => gap(n.p, to)))
+    spread(to)
     // Titik awal ditimbang bersama sisa jalannya, supaya pemain tidak disuruh berbalik.
-    let node: Node | null = nearest(all.filter((n) => n.cost < Infinity), (n) => n.cost + gap(n.p, from) * JOIN_COST)
+    let node: Node | null = around(all.filter((n) => n.cost < Infinity), from, (d, n) => d + n.cost).reduce((a, b) => (a.cost <= b.cost ? a : b)).n
     const path: P2[] = []
     for (; node; node = node.next) path.push(node.p)
     return path

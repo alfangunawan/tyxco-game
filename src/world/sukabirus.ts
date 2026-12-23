@@ -7,6 +7,7 @@ import type { MapData, P2 } from '../map/types.ts'
 import { Collider } from '../player/collision.ts'
 import { nearestRoadPoint } from '../player/movement.ts'
 import { Kit, sign } from './kit.ts'
+import { kosBikes } from './kos.ts'
 import { createMotor } from './motor.ts'
 import type { LampSpot } from './night.ts'
 import { groundOf, walkLine } from './street.ts'
@@ -204,6 +205,8 @@ export function createSukabirus(map: MapData, warungs: Warung[], paint: Required
       }
     }
   }
+  const kos = map.buildings.find((b) => b.id === PLACES.kos)
+  if (kos) parked.push(...kosBikes(kos))
   const bikes = createParked(parked)
   group.add(createLines(lines, poleLamps(map), stone), bikes.group, createKelontong(map, paint.wall, paint.tin))
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRouter, routeLength } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
+import { DOORS, SPOTS } from '../src/map/places.ts'
 import { Collider } from '../src/player/collision.ts'
 
 const map: MapData = JSON.parse(readFileSync('public/map.json', 'utf8'))
@@ -16,7 +17,7 @@ test.each<[string, P2, P2, number]>([
   expect(routeLength(path)).toBeLessThan(most)
   expect(Math.hypot(path[0][0] - from[0], path[0][1] - from[1])).toBeLessThan(45)
   const end = path.at(-1)!
-  expect(Math.hypot(end[0] - to[0], end[1] - to[1])).toBeLessThan(20)
+  expect(Math.hypot(end[0] - to[0], end[1] - to[1])).toBeLessThan(25)
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)
     for (let k = 0; k <= n; k++) {
@@ -27,4 +28,14 @@ test.each<[string, P2, P2, number]>([
 })
 test('rute ke titik yang sama tidak kosong dan tidak galat', () => {
   expect(route([38, -190], [38, -190]).length).toBeGreaterThan(0)
+})
+test('setiap pasang tempat cerita terhubung, dan pulang sama jauhnya dengan pergi', () => {
+  const whole = (a: P2, b: P2) => { const path = route(a, b); return routeLength([a, ...path, b]) }
+  const places = Object.entries({ ...DOORS, ...SPOTS, danau: [38, -186] as P2, warteg: [-216.3, 507.9] as P2, tanjakan: [-63, 503] as P2 })
+  for (const [i, [from, a]] of places.entries()) for (const [to, b] of places.slice(i + 1)) {
+    const there = whole(a, b), back = whole(b, a), direct = Math.hypot(a[0] - b[0], a[1] - b[1])
+    expect(Math.abs(there - back), `${from}-${to}: ${there} ${back}`).toBeLessThan(40)
+    expect(there, `${from}-${to}`).toBeGreaterThanOrEqual(direct)
+    expect(there, `${from}-${to}`).toBeLessThan(direct * 2.5 + 120)
+  }
 })

@@ -7,15 +7,17 @@ import { curl, point, reach } from './reach.ts'
 
 export type Action = 'idle' | 'walk' | 'run' | 'wave' | 'sit'
 /** Isyarat badan atas, bisa dipakai sambil berdiri atau duduk. */
-export type Gesture = 'talk' | 'laugh'
+export type Gesture = 'talk' | 'laugh' | 'clap' | 'cheer'
 type Motion = Action | Gesture
 const FIRST: Motion[] = ['idle', 'walk', 'run', 'wave', 'sit']
 /** Berkas besar yang dimuat setelah permainan bisa dimulai. */
-const LATER: Motion[] = ['talk', 'laugh']
+const LATER: Motion[] = ['talk', 'laugh', 'clap', 'cheer']
 /** Kaki dan pinggul; sisanya badan atas. */
 const LOWER = /^Bip01(_(Pelvis|Spine|[LR]_(Thigh|Calf|Foot|Toe\w*)))?\./
 /** Laju asli rekaman gerak (m/s), supaya langkah kaki cocok dengan perpindahan. */
 const RECORDED_SPEED: Partial<Record<Motion, number>> = { walk: 1.4, run: 3.06 }
+/** Tinggi tulang pinggul saat duduk di lantai (m). */
+const SEATED_HIP = 0.13
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 export interface Character {
@@ -26,6 +28,8 @@ export interface Character {
   update(dt: number, speed?: number): void
   /** Duduk di motor: titik asal `object` menjadi pinggul, tangan dan kaki mengikuti `grip`. */
   ride(grip: Grip | null): void
+  /** Duduk bersila di lantai; dipakai bersama gerak `sit`. */
+  lounge(on: boolean): void
   /** Memuat gerak yang ditunda. */
   loadRest(): Promise<void>
 }
@@ -121,7 +125,7 @@ export async function loadCharacter(name: string): Promise<Character> {
     capsule.position.y = 0.88
     capsule.castShadow = true
     object.add(capsule)
-    return { object, play() {}, gesture() {}, update() {}, ride() {}, async loadRest() {} }
+    return { object, play() {}, gesture() {}, update() {}, ride() {}, lounge() {}, async loadRest() {} }
   }
 
   object.add(model)
@@ -182,6 +186,21 @@ export async function loadCharacter(name: string): Promise<Character> {
       for (const joint of joints) if (joint) curl(joint, turn, 0.96)
     })
   }
+  /** Menurunkan pinggul ke lantai lalu melipat kedua kaki; badan atas tetap memakai gerak duduk. */
+  const crossLegs = () => {
+    if (hip) model.position.y = SEATED_HIP - hip.position.y * model.scale.y
+    object.updateWorldMatrix(true, true)
+    object.getWorldQuaternion(turn)
+    const at = (x: number, y: number, z: number, v: THREE.Vector3) => object.localToWorld(v.set(x, y, z))
+    for (const { part, i, bones: [thigh, calf, foot] } of limbs) {
+      if (part !== 'feet' || !thigh || !calf || !foot) continue
+      const out = i === 0 ? 1 : -1, toe = bone(`${i === 0 ? 'L' : 'R'}_Toe0`)
+      // Lutut membuka ke samping, pergelangan kaki bersilang di depan; kaki kiri sedikit di depan kanan.
+      reach(thigh, calf, foot, at(-out * 0.13, 0.085, i === 0 ? 0.36 : 0.25, target), bend.set(out, 0.22, 0.25).normalize().applyQuaternion(turn))
+      if (toe) point(foot, toe, bend.set(-out, -0.12, 0.35).normalize().applyQuaternion(turn))
+    }
+  }
+  let low = false
   const character: Character = {
     object,
     play(action) { current = action; pose() },
@@ -191,10 +210,15 @@ export async function loadCharacter(name: string): Promise<Character> {
       for (const half of ['lower', 'upper']) actions.get(`${half} ${current}`)?.setEffectiveTimeScale(recorded ? Math.max(0.4, speed / recorded) : 1)
       mixer.update(Math.min(dt, 0.1))
       if (grip) hold(grip)
+      else if (low) crossLegs()
     },
     ride(next) {
       grip = next
       if (!next) model.position.y = 0
+    },
+    lounge(on) {
+      if (low && !on) model.position.y = 0
+      low = on
     },
     async loadRest() { learn(await loadClips(LATER)); pose() },
   }

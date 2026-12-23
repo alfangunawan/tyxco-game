@@ -4,6 +4,7 @@ import { PLACES } from '../map/places.ts'
 import type { Building, P2 } from '../map/types.ts'
 import { asramaSolids, createAsrama } from './asrama.ts'
 import { conventionHallSolids, createConventionHall } from './conventionHall.ts'
+import { createKos, kosSolids } from './kos.ts'
 import { createRektorat, rektoratSolids } from './rektorat.ts'
 import { canopySolids, createTokongNanas } from './tokongNanas.ts'
 import { createTult, tultSolids } from './tult.ts'
@@ -24,5 +25,6 @@ export const LANDMARKS = new Map<number, Landmark>([
   [PLACES.tult, { create: createTult, solids: tultSolids }],
   [PLACES.rektorat, { create: createRektorat, solids: rektoratSolids }],
   [PLACES.conventionHall, { create: createConventionHall, solids: conventionHallSolids }],
+  [PLACES.kos, { create: createKos, solids: kosSolids }],
   ...ASRAMA.map((id): [number, Landmark] => [id, { create: createAsrama, solids: asramaSolids }]),
 ])

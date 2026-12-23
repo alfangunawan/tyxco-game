@@ -118,7 +118,7 @@ export async function createPlay(world: World): Promise<Play> {
     else hud.showLine(line)
     const speaker = line && !line.self ? FRIENDS.find((id) => id === line.who.toLowerCase()) ?? null : null
     cast.speaker = speaker
-    cast.laughing = new Set(line?.laugh ? members().filter((id) => id !== speaker) : [])
+    cast.mood = new Map(line?.laugh ? members().filter((id) => id !== speaker).map((id) => [id, 'laugh']) : [])
     player.gesture(line?.self ? 'talk' : line?.laugh ? 'laugh' : null)
     if (!g.talk || line) return
     g.talk = null
@@ -226,7 +226,7 @@ export async function createPlay(world: World): Promise<Play> {
       const at = (side: number, out: number): P2 => [cx + fz * side + fx * (out + ahead), cz - fx * side + fz * (out + ahead)]
       line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
       put(at(0, 0), facing)
-      cast.laughing = new Set<CastId>(['danis', 'ario'])
+      cast.mood = new Map([['danis', 'laugh'], ['ario', 'laugh']])
       const eye = at(0.3, 3.3), look = at(0, 0)
       g.shot = { eye: new THREE.Vector3(eye[0], 1.5, eye[1]), look: new THREE.Vector3(look[0], shop ? 1.5 : 1.2, look[1]) }
     })
@@ -237,7 +237,7 @@ export async function createPlay(world: World): Promise<Play> {
     await new Promise<void>((done) => { closePhoto = done; hud.showPhoto(jpeg, `Potret kenangan, semester ${semester}`, done) })
     closePhoto = null
     hud.showPhoto(null)
-    cast.laughing = new Set()
+    cast.mood = new Map()
     g.shot = null
   }).then(() => next())
 
@@ -382,6 +382,7 @@ export async function createPlay(world: World): Promise<Play> {
     const { pos, heading, speed } = g.mover
     player.object.position.set(pos[0], g.here.floor.height(pos), pos[1])
     player.object.rotation.y = heading
+    player.lounge(!!seat && !!g.here.room?.lounge)
     player.play(seat ? 'sit' : speed < 0.15 ? 'idle' : speed < 2.6 ? 'walk' : 'run')
     player.update(dt, speed)
   }
@@ -399,6 +400,7 @@ export async function createPlay(world: World): Promise<Play> {
     motor.object.visible = !g.room && unlocked()
     motor.headlight(world.time() === 'malam', g.riding)
     if (!g.riding) showPlayer(dt)
+    for (const o of g.here.room?.moving ?? []) o.rotation.y += dt * 9
     staging.catchUp()
     const { shot, seat, room, playing } = g
     const host = s?.kind === 'ngobrol' && !g.talk ? cast.where(s.who) : null
@@ -420,7 +422,7 @@ export async function createPlay(world: World): Promise<Play> {
     if (playing) minimap.update(room ? DOORS[room] : g.mover.pos, g.mover.heading, motor.object.visible ? g.bike.pos : null)
     const at = g.focus ?? g.mover.pos
     // Saat duduk, kamera memandang lebih rendah supaya mejanya tidak tertutup kotak percakapan.
-    eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? 0.5 : 0), at[1])
+    eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
   if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, update, enter })

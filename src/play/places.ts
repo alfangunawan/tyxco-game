@@ -1,12 +1,16 @@
 import type * as THREE from 'three'
-import { DOORS } from '../map/places.ts'
+import { DOORS, SPOTS } from '../map/places.ts'
 import type { P2 } from '../map/types.ts'
 import { Collider } from '../player/collision.ts'
 import { nearestRoadPoint, RADIUS } from '../player/movement.ts'
 import { eat } from '../story/status.ts'
 import type { PlaceId } from '../story/story.ts'
 import { createDishes } from '../world/dishes.ts'
-import { createDormRoom, createLab, daylight, furnish, type RoomPaint } from '../world/rooms.ts'
+import { createDormRoom } from '../world/rooms/asrama.ts'
+import { daylight, furnish, type RoomPaint } from '../world/rooms/builder.ts'
+import { createKosRoom } from '../world/rooms/kos.ts'
+import { createLab } from '../world/rooms/lab.ts'
+import { createHearingRoom } from '../world/rooms/sidang.ts'
 import type { Warung } from '../world/warung.ts'
 import { distance, type Area, type Seat, type Session } from './session.ts'
 
@@ -20,9 +24,9 @@ const DOOR_DISTANCE = 1.8
 /** Kursi lab untuk pemain dan Zharif di sebelahnya; yang lain berdiri di samping meja. */
 const LAB_SEATS = [10, 11]
 
-const ROOMS = { kamar: createDormRoom, kelas: createLab }
+const ROOMS = { kamar: createDormRoom, kelas: createLab, kos: createKosRoom, sidang: createHearingRoom }
 export type RoomId = keyof typeof ROOMS
-export const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', keluar: 'Keluar' }
+export const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', kos: 'Masuk kos', sidang: 'Masuk ruang sidang', keluar: 'Keluar' }
 
 export type Places = ReturnType<typeof createPlaces>
 
@@ -47,13 +51,14 @@ export function createPlaces(g: Session) {
   const shopOf = (at: PlaceId): Warung | null => (at === 'tanjakan' ? shops[0] : at === 'warteg' ? shops[1] : null)
   const lake = outside.walls.nearestFree(START, 2.2), square = outside.walls.nearestFree(NANAS, 2.2)
   /** Titik tujuan di dunia luar. */
-  const placeAt = (at: PlaceId): P2 => shopOf(at)?.door ?? (at === 'kamar' || at === 'asrama' ? DOORS.kamar : at === 'kelas' ? DOORS.kelas : at === 'nanas' ? square : lake)
+  const grounds: Record<Exclude<PlaceId, 'warteg' | 'tanjakan'>, P2> = { ...DOORS, ...SPOTS, asrama: DOORS.kamar, nanas: square, danau: lake }
+  const placeAt = (at: PlaceId): P2 => (at === 'tanjakan' || at === 'warteg' ? shopOf(at)!.door : grounds[at])
   const arrived = (at: PlaceId) => {
     if (roomOf(at)) return g.room === roomOf(at)
     return !g.room && distance(g.mover.pos, placeAt(at)) < (shopOf(at) ? 4 : ARRIVED)
   }
   /** Kursi yang dipakai di tempat itu; yang pertama untuk pemain. */
-  const seatsAt = (at: PlaceId): Seat[] | null => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => g.here.room!.seats[i]) : null)
+  const seatsAt = (at: PlaceId): Seat[] | null => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => g.here.room!.seats[i]) : at === 'kos' ? g.here.room!.seats : null)
 
   const dishes = new Map<string, THREE.Group>()
   /** Menghidangkan makanan di depan `n` orang di warung itu; null membereskan meja. */
