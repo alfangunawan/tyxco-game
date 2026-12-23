@@ -66,3 +66,26 @@ Sebelas titik: delapan titik lama ditambah `sukabirus-malam` (lampu jalan menyal
 Saat baterai di bawah 20% tanpa pengisi daya, 1% terendahnya sempat 15 sampai 20 di titik malam dan hujan, dan Chrome sendiri mengunci 30 fps.
 
 `node tools/play.ts` memainkan bab lewat tombol, tiga bab bersamaan, dengan percakapan dilewati cepat: bab 3 212 detik, bab 4 141, bab 5 21, bab 6 270 + 193, bab 7 208, bab 8 27.
+
+## Tahap 5
+
+Dua belas titik: sebelas titik lama ditambah `aula` (lorong tengah aula wisuda dengan 114 hadirin bertoga). Grafis sedang, laptop memakai pengisi daya, didinginkan ±2 menit.
+
+| Titik | Rata-rata | 1% terendah |
+|---|---|---|
+| Semua | 60,0 | 51,4 |
+| warteg-berenam (terberat) | 59,8 | 42,5 |
+| kos-berenam | 59,8 | 42,8 |
+| aula | 60,0 | 53,6 |
+
+Pengukuran pertama memberi aula 44,2 / 8,5. Penyebabnya kode pengukur: setelah titik kamar kos, dunia luar ikut digambar di dalam aula. Permainannya sendiri tidak terkena.
+
+Beberapa titik bisa diukur berurutan: `node tools/bench.ts sedang kos-berenam,aula`.
+
+Frame terlama dalam 5 detik pertama menjelajah bebas: 167 ms. Unduhan awal 52,5 MB di server dev (batas 60 MB); suara, musik, tokoh baru, dan aula menyusul setelah permainan siap.
+
+`node tools/play.ts` memainkan seluruh cerita lewat tombol dengan percakapan dilewati cepat: bab 1 145 detik, bab 2 42, bab 3 228, bab 4 131, bab 5 36, bab 6 316 + 247, bab 7 172, bab 8 44, wisuda sampai kredit 100. Alur `sambung`, dari simpanan bab 2 sampai kredit dengan jalan pintas, 123 detik.
+
+## Suara
+
+445 ucapan (32,3 menit) dan empat lagu dibuat lewat Google AI Studio dengan biaya Rp11.887, termasuk transkripsi ulang untuk mencocokkan setiap rekaman dengan naskahnya.

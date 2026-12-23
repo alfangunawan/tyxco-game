@@ -257,17 +257,13 @@ async function start() {
     if (models) {
       const here = bench?.spot, home = here === 'kos-berenam', formal = here === 'aula', eating = here === 'warteg-berenam' || home || formal, marching = here === 'barisan'
       models.dishes.visible = here === 'warteg-berenam'
-      if (models.hall.group.visible !== formal) {
+      if (models.hall.group.visible !== formal || models.kos.group.visible !== home) {
         models.hall.group.visible = formal
-        models.sit(false, formal)
-        indoors(formal)
+        models.kos.group.visible = home
+        models.sit(home, formal)
+        indoors(formal || home)
       }
       if (formal) models.hall.crowd!(dt, 1)
-      if (models.kos.group.visible !== home) {
-        models.kos.group.visible = home
-        models.sit(home)
-        indoors(home)
-      }
       for (const c of models.six) { c.object.visible = eating; if (eating) c.update(dt) }
       models.player.object.visible = motor.object.visible = !eating
       const { x: cx, z: cz } = camera.position, yaw = camera.rotation.y, at = (d: number, s: number): P2 => [cx - Math.sin(yaw) * d + Math.cos(yaw) * s, cz - Math.cos(yaw) * d - Math.sin(yaw) * s]

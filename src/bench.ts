@@ -39,9 +39,9 @@ export class Bench {
   private frames: Frame[] = []
   private spots: typeof BENCH_SPOTS
 
-  /** `only`: nama satu titik, supaya bisa diukur sendiri dengan cepat. */
+  /** `only`: nama titik, dipisah koma, supaya bisa diukur sendiri dengan cepat. */
   constructor(only: string | null = null) {
-    const chosen = BENCH_SPOTS.filter(([name]) => name === only)
+    const chosen = BENCH_SPOTS.filter(([name]) => only?.split(',').includes(name))
     this.spots = chosen.length ? chosen : BENCH_SPOTS
   }
 
