@@ -7,6 +7,8 @@ import type { Building, MapData } from './types.ts'
  */
 export const GEDUNG_DAMAR = 1293369802
 export const CANOPY = 1469641409
+/** Kanopi pintu Rektorat, tercatat di OSM seperti gedung tiga lantai; kini bagian dari model Rektorat. */
+export const REKTORAT_CANOPY = 1469641412
 /** Nomor negatif: bukan benda OSM. */
 export const TOKONG_NANAS = -1
 
@@ -17,7 +19,7 @@ const tokongNanas: Building = {
 
 export function applyCorrections(map: MapData): MapData {
   const buildings = map.buildings
-    .filter((b) => b.id !== CANOPY && b.id !== TOKONG_NANAS)
+    .filter((b) => b.id !== CANOPY && b.id !== REKTORAT_CANOPY && b.id !== TOKONG_NANAS)
     .map((b) => (b.id === GEDUNG_DAMAR ? { ...b, name: 'Gedung Damar', levels: 3, height: 10.5 } : b))
   return { ...map, buildings: [...buildings, tokongNanas] }
 }

@@ -4,7 +4,6 @@ import { Bench, BENCH_SPOTS } from './bench.ts'
 import { savedQuality, settingsFor } from './core/quality.ts'
 import { loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
-import { TOKONG_NANAS } from './map/corrections.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera } from './player/camera.ts'
 import { loadCharacter } from './player/character.ts'
@@ -21,10 +20,10 @@ import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
+import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
 import { buildPlants, scatter } from './world/plants.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
-import { canopySolids, createTokongNanas } from './world/tokongNanas.ts'
 
 const DANAU_GALAU = 196663971
 /** Pusat kampus [x, z], tempat pohon paling rapat. */
@@ -90,8 +89,7 @@ async function start() {
   }
   await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
-  const tower = map.buildings.find((b) => b.id === TOKONG_NANAS)
-  const solids = map.buildings.map((b) => b.ring).concat(tower ? canopySolids(tower) : [])
+  const solids = map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.solids?.(b) ?? [b.ring])
   const waters = map.water.map((w) => w.ring)
   const collider = new Collider([...solids, ...waters])
   const buildings = new Collider(solids)
@@ -106,8 +104,8 @@ async function start() {
 
   const world = [
     buildGround(map, { grass, asphalt, paving }),
-    buildBuildings(map.buildings, new Set([TOKONG_NANAS]), { wall, roof: tiles, trim }),
-    ...(tower ? [createTokongNanas(tower, wall)] : []),
+    buildBuildings(map.buildings, new Set(LANDMARKS.keys()), { wall, roof: tiles, trim }),
+    ...map.buildings.flatMap((b) => LANDMARKS.get(b.id)?.create(b, wall) ?? []),
     plants.group,
     ...lakes.map((l) => l.group),
   ]
@@ -126,8 +124,8 @@ async function start() {
   world.forEach(addToWorld)
 
   const spot = BENCH_SPOTS.find(([name]) => name === params.get('lokasi')) ?? BENCH_SPOTS[1]
-  const [x, z] = params.get('titik')?.split(',').map(Number) ?? [spot[1], spot[2]]
-  camera.position.set(x, 1.7, z)
+  const [x, z, up = 1.7] = params.get('titik')?.split(',').map(Number) ?? [spot[1], spot[2]]
+  camera.position.set(x, up, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
   const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
