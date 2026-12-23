@@ -23,3 +23,15 @@ test('garis jalan bisa dipakai sebagai area terlarang', () => {
   expect(road.blocked([50, 2], 3)).toBe(true)
   expect(road.blocked([50, 4], 3)).toBe(false)
 })
+test('jembatan bisa diseberangi, tetapi pemain tidak jatuh ke air di sampingnya', () => {
+  const pond: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]]
+  const c = new Collider([], [], { rings: [pond], bridges: [{ line: [[-5, 10], [25, 10]], width: 2 }] })
+  expect(c.move([-3, 10], [23, 10], 0.35)[0]).toBeCloseTo(23, 1)
+  // Berjalan serong: tertahan tepi jembatan tetapi tetap maju.
+  let p: [number, number] = [2, 10]
+  for (let i = 0; i < 100; i++) p = c.move(p, [p[0] + 0.05, p[1] + 0.05], 0.35)
+  expect(p[0]).toBeGreaterThan(6)
+  expect(p[1]).toBeLessThan(11)
+  expect(c.blocked([10, 14], 0.35)).toBe(true)
+  expect(c.move([-3, 4], [5, 4], 0.35)[0]).toBeLessThan(0)
+})

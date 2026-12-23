@@ -2,5 +2,24 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; color: #f4f1e8; font: 16px/1.5 system-ui, sans-serif; }
 #game { display: block; position: fixed; inset: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-.atribusi { position: absolute; right: 12px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+.atribusi { position: absolute; z-index: 1; right: 12px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 3px #000; }
 .gagal { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: #0e1210; }
+[hidden] { display: none !important; }
+.layar { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(10 16 14 / 0.6); pointer-events: auto; }
+.panel { display: grid; gap: 12px; width: min(400px, 100%); padding: 28px; border-radius: 10px; background: rgb(18 26 23 / 0.94); }
+.judul { margin: 0; font-size: 28px; line-height: 1.2; }
+.kalimat { margin: 0 0 8px; }
+.kendali { margin: 4px 0 0; font-size: 13px; color: #b9c2ba; }
+.isian { font-size: 14px; color: #b9c2ba; }
+.nama { width: 100%; padding: 10px 12px; border: 1px solid #55655c; border-radius: 6px; background: #0e1512; color: inherit; font: inherit; }
+.tombol { padding: 10px 14px; border: 0; border-radius: 6px; background: #2c3c35; color: inherit; font: inherit; text-align: left; cursor: pointer; pointer-events: auto; }
+.tombol:hover { background: #3a4f46; }
+.tombol:disabled { opacity: 0.6; cursor: progress; }
+.tombol:focus-visible, .nama:focus-visible { outline: 2px solid #f2c14e; outline-offset: 2px; }
+.tombol[type='submit'], .tombol[aria-pressed='true'] { background: #b3322b; }
+.baris { display: flex; gap: 8px; }
+.baris .tombol { flex: 1; text-align: center; }
+.petunjuk { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; border-radius: 6px; background: rgb(18 26 23 / 0.85); }
+.dialog { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: grid; gap: 8px; width: min(680px, calc(100% - 32px)); padding: 18px 22px; border-radius: 10px; background: rgb(18 26 23 / 0.92); pointer-events: auto; }
+.siapa { font-weight: 700; color: #f2c14e; }
+.ucapan { font-size: 18px; margin-bottom: 4px; overflow-wrap: anywhere; }

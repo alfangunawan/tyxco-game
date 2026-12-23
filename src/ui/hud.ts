@@ -1,3 +1,5 @@
+import type { Line } from '../story/dialogue.ts'
+
 export function el(className: string, text = '', tag = 'div'): HTMLElement {
   const node = document.createElement(tag)
   node.className = className
@@ -7,10 +9,35 @@ export function el(className: string, text = '', tag = 'div'): HTMLElement {
 
 export class Hud {
   readonly root: HTMLElement
+  onAdvance?: () => void
+  onChoice?: (index: number) => void
+  private hint = el('petunjuk', 'E - Ngobrol')
+  private box = el('dialog')
 
   constructor(root: HTMLElement) {
     this.root = root
-    root.append(el('atribusi', '© OpenStreetMap contributors'))
+    this.hint.hidden = this.box.hidden = true
+    this.box.setAttribute('role', 'dialog')
+    this.box.setAttribute('aria-label', 'Percakapan')
+    this.box.setAttribute('aria-live', 'polite')
+    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.box)
+  }
+
+  showHint(visible: boolean) {
+    this.hint.hidden = !visible
+  }
+
+  showLine(line: Line | null) {
+    this.box.hidden = !line
+    if (!line) return
+    this.box.replaceChildren(el('siapa', line.who), el('ucapan', line.text))
+    const button = (text: string, action: () => void) => {
+      const node = el('tombol', text, 'button')
+      node.addEventListener('click', action)
+      this.box.append(node)
+    }
+    if (line.choices) line.choices.forEach((c, i) => button(`${i + 1}. ${c.text}`, () => this.onChoice?.(i)))
+    else button('E - Lanjut', () => this.onAdvance?.())
   }
 
   fail(message: string) {

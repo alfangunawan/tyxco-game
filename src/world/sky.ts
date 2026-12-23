@@ -20,7 +20,7 @@ function rays(elevation: number, azimuth: number): THREE.Vector3 {
 
 const SUNS: Record<TimeOfDay, Sun> = {
   siang: { direction: rays(58, 60), color: 0xfff1dc, intensity: 5, fog: 0xb9cbd8 },
-  sore: { direction: rays(13, 278), color: 0xffa860, intensity: 4, fog: 0xd9ab84 },
+  sore: { direction: rays(13, 278), color: 0xff9650, intensity: 5.5, fog: 0xd2a07c },
 }
 export const sunFor = (t: TimeOfDay): Sun => ({ ...SUNS[t], direction: SUNS[t].direction.clone() })
 
@@ -31,9 +31,9 @@ const LOOK: Record<TimeOfDay, { turbidity: number; rayleigh: number; exposure: n
 
 const HDR: Record<TimeOfDay, string> = { siang: 'kloofendal_48d_partly_cloudy_puresky', sore: 'belfast_sunset_puresky' }
 /** Setelan khusus langit HDR. */
-const HDR_LOOK: Record<TimeOfDay, { exposure: number; ambient: number }> = {
-  siang: { exposure: 1, ambient: 1.35 },
-  sore: { exposure: 1.1, ambient: 0.9 },
+const HDR_LOOK: Record<TimeOfDay, { exposure: number; ambient: number; background: number }> = {
+  siang: { exposure: 1, ambient: 1.35, background: 1 },
+  sore: { exposure: 0.95, ambient: 0.85, background: 0.5 },
 }
 
 export function createSky(view: View) {
@@ -76,6 +76,7 @@ export function createSky(view: View) {
       scene.background = scene.environment = map.texture
       scene.backgroundRotation.set(0, -turn, 0)
       scene.environmentRotation.set(0, -turn, 0)
+      scene.backgroundIntensity = HDR_LOOK[t].background
       return applySun(sun, HDR_LOOK[t].exposure, HDR_LOOK[t].ambient)
     }
     scene.background = null
