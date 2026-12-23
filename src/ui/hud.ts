@@ -61,15 +61,15 @@ export class Hud {
   }
 
   /** `far`: keterangan jarak di bawah tujuan. */
-  showObjective(semester: number, text: string | null, far = '') {
+  showObjective(label: string, text: string | null, far = '') {
     this.goal.hidden = !text
-    const next = `${semester}|${text}|${far}`
+    const next = `${label}|${text}|${far}`
     if (!text || this.goal.dataset.isi === next) return
     this.goal.dataset.isi = next
     const distance = el('jarak', far)
     // Pembaca layar cukup mendengar tujuannya, bukan setiap perubahan jarak.
     distance.setAttribute('aria-hidden', 'true')
-    this.goal.replaceChildren(el('semester', `Semester ${semester}`), el('langkah', text), ...(far ? [distance] : []))
+    this.goal.replaceChildren(el('semester', label), el('langkah', text), ...(far ? [distance] : []))
   }
 
   /** IPK dihitung dari `semesters` semester yang sudah selesai. */

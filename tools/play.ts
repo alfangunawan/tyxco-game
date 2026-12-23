@@ -311,7 +311,7 @@ const chapter = (n: number, misi?: number) => async () => {
 async function sambung() {
   const page = await open('sambung', { ...ROAM, nama: 'Budi', bab: 2, status: { nilai: [3.4, 3.4], energi: 90, uang: 1500, relasi: 60 } }, { 0: 'data:image/jpeg;base64,AAAA', 1: 'data:image/jpeg;base64,BBBB' }), began = Date.now()
   await story(page, 8, true)
-  await page.getByRole('heading', { name: 'Bersambung ke hari wisuda' }).waitFor(); await shot(page, 'wisuda')
+  await page.getByRole('heading', { name: 'Hari Wisuda' }).waitFor(); await shot(page, 'wisuda')
   const album = await page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('potret') ?? '{}') as Record<string, string>).map(([k, v]) => [k, v.length] as const))
   const old = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('potret')!); return a[0]?.endsWith('AAAA') && a[1]?.endsWith('BBBB') })
   console.log(`sambung selesai dalam ${((Date.now() - began) / 1000).toFixed(0)} detik; potret`, JSON.stringify(album), 'potret lama utuh:', old)

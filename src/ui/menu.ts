@@ -1,6 +1,7 @@
 import { QUALITIES, saveQuality, type Quality } from '../core/quality.ts'
 import { browserStorage } from '../core/storage.ts'
 import { erase, fresh, type Save } from '../story/save.ts'
+import { labelOf, type Chapter } from '../story/story.ts'
 import { el } from './hud.ts'
 
 const DEFAULT_NAME = 'Alfan'
@@ -23,8 +24,8 @@ export class StartScreen {
   private screen = el('layar')
   private go: HTMLButtonElement[] = []
 
-  /** `chapters`: jumlah bab yang ada, untuk menyebut simpanan yang sudah tamat. */
-  constructor(root: HTMLElement, saved: Save | 'rusak' | null, chapters: number) {
+  /** `chapters`: semua bab, untuk menyebut sampai di mana simpanannya. */
+  constructor(root: HTMLElement, saved: Save | 'rusak' | null, chapters: Chapter[]) {
     root.append(this.screen)
     this.started = new Promise((resolve) => {
       const finish = (save: Save) => {
@@ -59,8 +60,8 @@ export class StartScreen {
     this.screen.replaceChildren(form)
   }
 
-  private offer(saved: Save, chapters: number, finish: (save: Save) => void) {
-    const where = saved.bab < chapters ? `Semester ${saved.bab + 1}` : 'jelajah kampus'
+  private offer(saved: Save, chapters: Chapter[], finish: (save: Save) => void) {
+    const chapter = chapters[saved.bab], where = !chapter ? 'jelajah kampus' : chapter.label?.toLowerCase() ?? labelOf(chapter)
     const again = button('Mulai baru', () => this.ask(finish, 'Progres lama akan dihapus begitu kamu mulai.', saved.nama))
     again.type = 'button'
     this.panel(`Halo lagi, ${saved.nama}.`, () => finish(saved), this.main(`Lanjut ${where}`), again)

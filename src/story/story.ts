@@ -3,9 +3,9 @@ import { check, type Condition, type Script } from './dialogue.ts'
 import type { Save } from './save.ts'
 import { apply, type Effect, type Status } from './status.ts'
 
-export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang' | 'bangku'
-export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas' | 'argumen' | 'sidang'
+export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang' | 'bangku' | 'gedung' | 'aula'
+export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya' | 'rektor'
+export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas' | 'argumen' | 'sidang' | 'panggung'
 export const LECTURERS: CastId[] = ['ratna', 'hendra', 'surya']
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']
@@ -22,12 +22,16 @@ export type Step = { when?: Condition } & (
   | { kind: 'pesan'; dari?: string; text: string; script: Script }
   | { kind: 'main'; game: GameId; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
-  /** `time`: suasana di potret, bila berbeda dari misinya. `sorak`: semua temannya bersorak. */
-  | { kind: 'potret'; at: PlaceId; time?: TimeOfDay; sorak?: boolean })
-/** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab; `or` menggantikan `at` bila syaratnya terpenuhi. */
-export interface Mission { name: string; at: PlaceId; or?: { when: Condition; at: PlaceId }; time: TimeOfDay; steps: Step[]; effect?: Effect }
-/** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */
-export interface Chapter { title: string; semester: number; start?: Effect; missions: Mission[] }
+  /** `time`: suasana di potret, bila berbeda dari misinya. `sorak`: semua temannya bersorak. `lempar`: topi toganya dilempar. */
+  | { kind: 'potret'; at: PlaceId; time?: TimeOfDay; sorak?: boolean; lempar?: boolean }
+  /** Putaran semua potret, lalu daftar pembuat. */
+  | { kind: 'kenangan' } | { kind: 'kredit' })
+/** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab; `or` menggantikan `at` bila syaratnya terpenuhi. `toga`: berenam memakai toga. */
+export interface Mission { name: string; at: PlaceId; or?: { when: Condition; at: PlaceId }; time: TimeOfDay; toga?: boolean; steps: Step[]; effect?: Effect }
+/** `start` diberikan sekali saat bab dibuka, misalnya uang saku. `label` menggantikan "Semester N". */
+export interface Chapter { title: string; semester: number; label?: string; start?: Effect; missions: Mission[] }
+
+export const labelOf = (c: Pick<Chapter, 'semester' | 'label'>) => c.label ?? `Semester ${c.semester}`
 
 /** Memajukan bab, misi, dan langkah. Tidak tahu apa pun tentang dunia 3D. */
 export class Story {

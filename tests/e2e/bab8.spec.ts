@@ -19,20 +19,17 @@ async function answer(page: Page, right: boolean) {
     await page.keyboard.press('Enter')
   }
 }
-/** Potret, kartu penutup, lalu kampus bebas dengan motor. */
+/** Potret, lalu hari wisuda dibuka. */
 async function ending(page: Page) {
   await expect(page.getByRole('img', { name: 'Potret kenangan, semester 8' })).toBeVisible({ timeout: 20_000 })
   await page.keyboard.press('KeyE')
-  await expect(page.getByRole('heading', { name: 'Bersambung ke hari wisuda' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hari Wisuda' })).toBeVisible()
   await settled(page)
-  expect(await evaluate(page, '[__test.room(), __test.step(), __test.mission()].join()')).toBe(',,')
-  await evaluate(page, '__test.nearMotor()')
-  await expect(page.getByText('E - Naik motor')).toBeVisible()
-  await page.keyboard.press('KeyE')
-  await expect(page.getByText('E - Turun')).toBeVisible()
+  expect(await evaluate(page, '[__test.room(), __test.step(), __test.mission()].join()')).toBe('kos,ngobrol,Toga')
+  await expect(page.getByText('Hari wisuda', { exact: true })).toBeVisible()
 }
 
-test('bab 8: latihan, enam pertanyaan sesuai pilihan lama, lulus, disambut di luar, lalu kampus bebas', async ({ page }) => {
+test('bab 8: latihan, enam pertanyaan sesuai pilihan lama, lulus, disambut di luar, lalu hari wisuda', async ({ page }) => {
   const errors = collectErrors(page)
   await resume(page, 7, 0, status, OLD)
   expect(await evaluate(page, '[__test.room(), __test.time()].join()')).toBe('kos,malam')

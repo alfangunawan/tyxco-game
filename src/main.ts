@@ -46,7 +46,7 @@ function webgl2Available(): boolean {
 }
 
 async function start() {
-  const startScreen = photo ? null : new StartScreen(ui, load(browserStorage(), CHAPTERS), CHAPTERS.length)
+  const startScreen = photo ? null : new StartScreen(ui, load(browserStorage(), CHAPTERS), CHAPTERS)
   const response = await fetch('/map.json')
   if (!response.ok) throw new Error(`map.json: ${response.status}`)
   const map = (await response.json()) as MapData

@@ -13,6 +13,7 @@ import { dismount, MAX_SPEED, ride } from './player/riding.ts'
 import { ANGKUT, BERKAS, createAntar, KELAS } from './play/antar.ts'
 import { createKuis, LOMBA, UJIAN } from './play/kuis.ts'
 import { createBarisan } from './play/barisan.ts'
+import { createPanggung } from './play/panggung.ts'
 import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
 import { change, distance, hold, idle, mode, paused, type Area, type Session, type World } from './play/session.ts'
@@ -24,7 +25,7 @@ import { Dialogue, type Script } from './story/dialogue.ts'
 import { menu as mealAt, type ShopId } from './story/makan.ts'
 import { addPhoto, fresh, store } from './story/save.ts'
 import { MEAL_PRICE, type Effect } from './story/status.ts'
-import { FRIENDS, LECTURERS, motorOpen, Story, type CastId, type GameId, type PlaceId, type Step } from './story/story.ts'
+import { FRIENDS, labelOf, LECTURERS, motorOpen, Story, type CastId, type GameId, type PlaceId, type Step } from './story/story.ts'
 import { PhoneScreen } from './ui/hp.ts'
 import { PauseMenu } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
@@ -134,7 +135,7 @@ export async function createPlay(world: World): Promise<Play> {
     const line = g.talk?.current ?? null
     if (onPhone) phone.show(line, contact)
     else hud.showLine(line)
-    const speaker = line && !line.self ? [...FRIENDS, ...LECTURERS].find((id) => line.who.toLowerCase().split(' ').at(-1) === id) ?? null : null
+    const speaker = line && !line.self ? [...FRIENDS, ...LECTURERS, 'rektor' as const].find((id) => line.who.toLowerCase().split(' ').at(-1) === id) ?? null : null
     cast.speaker = speaker
     const others = members().filter((id) => id !== speaker)
     cast.mood = new Map(line?.laugh ? others.map((id) => [id, 'laugh']) : line?.cheer ? others.map((id, i) => [id, !g.room && i % 2 ? 'cheer' : 'clap']) : [])
@@ -168,7 +169,7 @@ export async function createPlay(world: World): Promise<Play> {
   /** Makan kapan saja di luar adegan cerita. */
   const haveMeal = async (at: ShopId) => {
     const { story } = g, dompet = story.status.uang < MEAL_PRICE ? 'kosong' : 'ada'
-    const { with: friends, script } = mealAt(story.chapter?.semester ?? Infinity, at)
+    const { with: friends, script } = mealAt(story.semesters + 1, at)
     await change(g, () => { g.meal = { who: null, at, with: friends, script }; stage(true); staging.join(at) })
     converse(script, () => void change(g, () => { const pos = places.beside(); g.meal = null; put(pos, g.mover.heading); stage(true) }), { memory: { ...story.memory, dompet } })
   }
@@ -183,8 +184,8 @@ export async function createPlay(world: World): Promise<Play> {
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context, PRAKTIKUM), argumen = createSusun(context, SKRIPSI), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), sidang = createKuis(context, UJIAN), berkas = createAntar(context, BERKAS)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas, argumen, sidang }
+  const barisan = createBarisan(context), praktikum = createSusun(context, PRAKTIKUM), argumen = createSusun(context, SKRIPSI), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), sidang = createKuis(context, UJIAN), berkas = createAntar(context, BERKAS), panggung = createPanggung(context)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas, argumen, sidang, panggung }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -216,13 +217,14 @@ export async function createPlay(world: World): Promise<Play> {
       await (g.story.chapter === chapter ? begin() : openChapter())
     } else if (s?.kind === 'main') await (g.active = games[s.game]).start()
     else if (s?.kind === 'potret') await portrait(s)
+    else if (s?.kind === 'kenangan' || s?.kind === 'kredit') next()
   }
   /** Kartu bab menutupi layar selama teman dan ruangan dimuat. */
   const openChapter = async () => {
     const { mission, chapter } = g.story
     await hold(g, () => hud.chapterCard(
-      chapter?.title ?? 'Bersambung ke hari wisuda',
-      chapter ? `Semester ${chapter.semester}` : 'Kampusnya bebas dijelajahi. Motormu siap dipakai.',
+      chapter?.title ?? 'Kampusnya masih di sini',
+      chapter ? labelOf(chapter) : 'Mampir kapan saja. Motormu siap dipakai.',
       (async () => {
         await cast.load([...FRIENDS, ...g.story.people])
         g.route ??= createRouter(map)
@@ -255,10 +257,10 @@ export async function createPlay(world: World): Promise<Play> {
       g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
-    const jpeg = world.snapshot(), { semester } = g.story.chapter!
+    const jpeg = world.snapshot(), label = labelOf(g.story.chapter!).toLowerCase()
     kept(addPhoto(g.story.semesters, jpeg, browserStorage()))
     document.exitPointerLock()
-    await new Promise<void>((done) => { closePhoto = done; hud.showPhoto(jpeg, `Potret kenangan, semester ${semester}`, done) })
+    await new Promise<void>((done) => { closePhoto = done; hud.showPhoto(jpeg, `Potret kenangan, ${label}`, done) })
     closePhoto = null
     hud.showPhoto(null)
     cast.mood = new Map()
@@ -435,7 +437,7 @@ export async function createPlay(world: World): Promise<Play> {
     hud.showHint(can && `E - ${can.text}`)
     hud.showSpeed(g.riding ? g.bike.speed : null)
     showGoal()
-    hud.showObjective(story.chapter?.semester ?? 0, playing && !shot ? story.objective || null : null, progress())
+    hud.showObjective(story.chapter ? labelOf(story.chapter) : '', playing && !shot ? story.objective || null : null, progress())
     hud.showStatus(playing && !shot ? story.status : null, story.semesters)
     const fov = g.riding ? 60 + 8 * Math.max(0, g.bike.speed / MAX_SPEED) : 60
     if (Math.abs(fov - camera.fov) > 0.05) {

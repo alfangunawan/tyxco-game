@@ -155,7 +155,25 @@ export const MAKAN: Record<number, Record<ShopId, Meal>> = {
       },
     },
   },
+  9: {
+    warteg: {
+      with: SEMUA, script: {
+        mulai: { who: 'Danis', text: 'Statusnya udah sarjana, pesanannya tetap.', next: 'traktir' },
+        traktir: { who: 'Zharif', text: 'Dompetmu kosong, {nama}? Aku yang bayar. Gajinya belum ada, niatnya ada.', when: kosong, next: 'wawancara' },
+        wawancara: { who: 'Alifio', text: 'Tadi aku wawancara kerja. Ditanya kelebihannya apa. Kujawab, empat tahun makan di warteg yang sama.', next: 'setia' },
+        setia: { who: 'Fadhlan', text: 'Itu namanya loyalitas.', laugh: true },
+      },
+    },
+    tanjakan: {
+      with: SEMUA, script: {
+        mulai: { who: 'Ario', text: 'Katanya habis lulus bakal jarang ketemu. Ini yang keempat minggu ini.', next: 'traktir' },
+        traktir: { who: 'Ario', text: 'Uangmu habis? Tenang, aku yang bayar. Utangnya boleh dibawa sampai tua.', when: kosong, next: 'miring' },
+        miring: { who: 'Zharif', text: 'Kemiringan tanjakannya masih sama. Yang nambah cuma umurku.', next: 'besok' },
+        besok: { who: 'Danis', text: 'Besok warteg, ya.', laugh: true },
+      },
+    },
+  },
 }
 
-/** Obrolan untuk semester itu; sesudah bab terakhir memakai yang paling baru. */
+/** Obrolan untuk semester itu; 9 berarti sejak semua semester selesai, dan itu yang dipakai seterusnya. */
 export const menu = (semester: number, shop: ShopId): Meal => MAKAN[Math.min(semester, Math.max(...Object.keys(MAKAN).map(Number)))][shop]

@@ -2,6 +2,7 @@ import { hasilAngkut, hasilBerkas, hasilKelas, mulai } from '../src/games/antar.
 import { hasilPresentasi, hasilSidang } from '../src/games/kuis.ts'
 import { hasilArgumen, hasilPraktikum } from '../src/games/susun.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
+import { julukan, RELASI_AKTIVIS } from '../src/story/julukan.ts'
 import { fresh, type Save } from '../src/story/save.ts'
 import { Story, type Chapter, type GameId } from '../src/story/story.ts'
 import type { Effect } from '../src/story/status.ts'
@@ -39,6 +40,7 @@ const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
     for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
     return { nilai }
   },
+  panggung(story) { story.remember('julukan', julukan(story.status, story.memory)); return {} },
   praktikum(story, pick) {
     const { nilai, ingat } = hasilPraktikum(pick(4))
     for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
@@ -83,7 +85,7 @@ function playChapter(chapters: Chapter[], from: Save): Story[] {
 }
 
 /** Ingatan yang dibaca aturan mini-game, bukan oleh naskah. */
-const READ_BY_GAMES = ['bantuan', 'topik', 'berkas', 'argumen']
+const READ_BY_GAMES = ['bantuan', 'topik', 'berkas', 'argumen', 'lomba', 'jalan']
 /**
  * Memainkan bab-bab itu berurutan. Di antara dua bab, keadaan yang tidak bisa dibedakan bab berikutnya digabung:
  * dari tiap gabungan hanya yang nilainya terendah dan tertinggi yang diteruskan.
@@ -94,7 +96,7 @@ export function playAll(chapters: Chapter[]): Story[] {
     ends = starts.flatMap((s) => playChapter(chapters, s))
     const later = JSON.stringify(chapters.slice(i + 1))
     const keys = [...new Set([...later.matchAll(/"key":"(\w+)"/g)].map((m) => m[1]).concat(READ_BY_GAMES))].sort()
-    const levels = [...new Set([...later.matchAll(/"when":\{"relasi":(\d+)/g)].map((m) => Number(m[1])))]
+    const levels = [...new Set([...later.matchAll(/"when":\{"relasi":(\d+)/g)].map((m) => Number(m[1])).concat(RELASI_AKTIVIS))]
     const kinds = new Map<string, Story[]>()
     for (const s of ends) {
       const key = JSON.stringify([keys.map((k) => s.memory[k]), levels.map((n) => s.status.relasi >= n)])

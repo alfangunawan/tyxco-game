@@ -10,7 +10,7 @@ export const PLACES = {
 export const DOORS: Record<'kamar' | 'kelas' | 'kos' | 'sidang', P2> = { kamar: [-282, -426], kelas: [-116.5, -229.5], kos: [-243.4, 480.75], sidang: [-319.5, -636.8] }
 
 /** Titik kumpul di luar ruangan. */
-export const SPOTS: Record<'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp', P2> = { sc: [-200, 262], tult: [-308, -636], kanopi: [-115.4, -229.5], rektorat: [-41.4, -114], btp: [-61.5, -495] }
+export const SPOTS: Record<'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'gedung' | 'aula', P2> = { sc: [-200, 262], tult: [-308, -636], kanopi: [-115.4, -229.5], rektorat: [-41.4, -114], btp: [-61.5, -495], gedung: [30.4, -415.4], aula: [23, -402.2] }
 
 /** Bangku di tepi timur-selatan Danau Galau, menghadap air dan lampu di seberangnya. */
 export const BANGKU: { pos: P2; heading: number } = { pos: [48.6, -203.5], heading: 1.97 }
