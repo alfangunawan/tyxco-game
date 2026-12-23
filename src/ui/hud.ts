@@ -11,21 +11,29 @@ export class Hud {
   readonly root: HTMLElement
   onAdvance?: () => void
   onChoice?: (index: number) => void
-  private hint = el('petunjuk', 'E - Ngobrol')
+  private hint = el('petunjuk')
+  private speed = el('laju')
   private box = el('dialog')
   private notice = el('petunjuk klik', 'Klik layar untuk lanjut')
 
   constructor(root: HTMLElement) {
     this.root = root
-    this.hint.hidden = this.box.hidden = this.notice.hidden = true
+    this.hint.hidden = this.box.hidden = this.notice.hidden = this.speed.hidden = true
     this.box.setAttribute('role', 'dialog')
     this.box.setAttribute('aria-label', 'Percakapan')
     this.box.setAttribute('aria-live', 'polite')
-    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.notice, this.box)
+    root.append(el('atribusi', '© OpenStreetMap contributors'), this.hint, this.notice, this.speed, this.box)
   }
 
-  showHint(visible: boolean) {
-    this.hint.hidden = !visible
+  showHint(text: string | null) {
+    this.hint.hidden = !text
+    if (text && this.hint.textContent !== text) this.hint.textContent = text
+  }
+
+  /** Laju motor dalam m/s, atau null saat jalan kaki. */
+  showSpeed(speed: number | null) {
+    this.speed.hidden = speed === null
+    if (speed !== null) this.speed.textContent = `${Math.round(Math.abs(speed) * 3.6)} km/jam`
   }
 
   /** Tampil bila browser menolak mengunci kursor, sehingga mouse belum menggerakkan kamera. */

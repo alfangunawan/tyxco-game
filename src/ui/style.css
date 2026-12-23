@@ -24,3 +24,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1210; col
 .siapa { font-weight: 700; color: #f2c14e; }
 .ucapan { font-size: 18px; margin-bottom: 4px; overflow-wrap: anywhere; }
 .klik { top: 12%; bottom: auto; }
+.laju { position: absolute; right: 24px; bottom: 44px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }

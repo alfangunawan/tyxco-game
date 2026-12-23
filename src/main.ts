@@ -11,6 +11,7 @@ import { loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
 import { Input } from './player/input.ts'
 import { nearestRoadPoint, RADIUS, step, turnToward, type Mover } from './player/movement.ts'
+import { dismount, MAX_SPEED, ride, type Rider } from './player/riding.ts'
 import { ario as arioScript, arioLagi } from './story/ario.ts'
 import { Dialogue } from './story/dialogue.ts'
 import { Hud } from './ui/hud.ts'
@@ -19,6 +20,7 @@ import { buildBuildings } from './world/buildings.ts'
 import { addVariation, addWindows } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
+import { createMotor } from './world/motor.ts'
 import { buildPlants, scatter } from './world/plants.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
 import { canopySolids, createTokongNanas } from './world/tokongNanas.ts'
@@ -30,6 +32,9 @@ const CAMPUS_CENTER: P2 = [-100, -170]
 const START: P2 = [38, -186]
 const ARIO: P2 = [32, -193]
 const TALK_DISTANCE = 2.5
+const MOUNT_DISTANCE = 2
+/** Turun hanya boleh saat hampir berhenti (m/s). */
+const DISMOUNT_SPEED = 1
 const WAVE_DISTANCE = 14
 const STILL = { x: 0, z: 0, run: false }
 const params = new URLSearchParams(location.search)
@@ -135,16 +140,45 @@ async function start() {
   let mover: Mover = { pos: walls.nearestFree(START, RADIUS), heading: Math.PI, speed: 0 }
   let playing = false, met = false, name = '', menuShownAt = 0
   let talk: Dialogue | null = null
+  let riding = false
+  const parked = walls.nearestFree(nearestRoadPoint([START[0] + 4, START[1] + 3], map.roads), 0.6)
+  let bike: Rider = { pos: parked, heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }
+  const motor = createMotor()
+  motor.update(bike, 0)
   const [player, friend] = photo ? [] : await Promise.all([loadCharacter('pemain'), loadCharacter('ario')])
   const menu = new PauseMenu(ui, quality, () => {
-    mover = { ...mover, pos: walls.nearestFree(nearestRoadPoint(mover.pos, map.roads), RADIUS), speed: 0 }
+    const from = riding ? bike.pos : mover.pos
+    const pos = walls.nearestFree(nearestRoadPoint(from, map.roads), riding ? 0.55 : RADIUS)
+    if (riding) bike = { ...bike, pos, speed: 0 }
+    mover = { ...mover, pos, speed: 0 }
   })
 
   // Browser boleh menolak mengunci kursor, misalnya sesaat setelah Esc; klik berikutnya mencoba lagi.
   const lock = () => { Promise.resolve(canvas.requestPointerLock()).catch(() => hud.askClick(true)) }
   const arioDistance = () => Math.hypot(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
-  const canTalk = () => playing && !talk && !menu.open && arioDistance() < TALK_DISTANCE
-  const showMenu = () => { menuShownAt = performance.now(); menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
+  const canTalk = () => playing && !talk && !riding && !menu.open && arioDistance() < TALK_DISTANCE
+  const canMount = () => playing && !talk && !menu.open && !riding && Math.hypot(mover.pos[0] - bike.pos[0], mover.pos[1] - bike.pos[1]) < MOUNT_DISTANCE
+  const canDismount = () => riding && !menu.open && Math.abs(bike.speed) < DISMOUNT_SPEED
+  const mount = () => {
+    if (!player) return
+    riding = true
+    motor.seat.add(player.object)
+    player.object.position.set(0, 0, 0)
+    player.object.rotation.set(0, 0, 0)
+    player.play('sit')
+    player.ride(motor.grip)
+    follow.reach = 5
+  }
+  const getOff = () => {
+    if (!player) return
+    riding = false
+    bike = { ...bike, speed: 0, lean: 0 }
+    mover = { pos: dismount(bike, walls), heading: bike.heading, speed: 0 }
+    scene.add(player.object)
+    player.ride(null)
+    follow.reach = 3.2
+  }
+  const showMenu = () => { menuShownAt = performance.now(); bike = { ...bike, speed: 0 }; menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
   const refresh = () => {
     hud.showLine(talk?.current ?? null)
     if (talk && !talk.current) { talk = null; lock() }
@@ -155,6 +189,7 @@ async function start() {
   if (player && friend) {
     addToWorld(player.object)
     addToWorld(friend.object)
+    addToWorld(motor.object)
     friend.object.position.set(arioAt[0], 0, arioAt[1])
     canvas.addEventListener('click', () => { if (playing && !talk && !menu.open) lock() })
     // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
@@ -172,7 +207,8 @@ async function start() {
     }
     input.onInteract = () => {
       if (talk) return advance()
-      if (!canTalk()) return
+      if (canDismount()) return getOff()
+      if (!canTalk()) return canMount() ? mount() : undefined
       talk = new Dialogue(met ? arioLagi : arioScript, 'mulai', { nama: name })
       talk.onEvent = (e) => { met = true; void setTime(e) }
       if (!met) void sky.preload('sore')
@@ -185,24 +221,47 @@ async function start() {
   let bench = params.has('bench') ? new Bench() : null
   if (bench) view.autoScale = false
 
+  const eye = new THREE.Vector3()
   let last = performance.now()
   view.renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, now - last) / 1000
     last = now
     if (bench?.update(camera, dt)) bench = null
     if (player && friend) {
-      mover = step(mover, playing && !talk && !menu.open ? input.state() : STILL, follow.yaw, dt, walls)
+      const controls = playing && !talk && !menu.open ? input.state() : STILL
+      if (riding) {
+        bike = ride(bike, controls, dt, walls)
+        mover = { pos: bike.pos, heading: bike.heading, speed: 0 }
+        motor.update(bike, dt)
+        player.update(dt)
+        if (Math.abs(bike.speed) > 1) follow.settle(bike.heading, dt)
+      } else {
+        mover = step(mover, controls, follow.yaw, dt, walls)
+        // Motor yang parkir mendorong pemain ke samping, bukan ditembus.
+        const dx = mover.pos[0] - bike.pos[0], dz = mover.pos[1] - bike.pos[1], away = Math.hypot(dx, dz)
+        if (away < 0.6 && away > 1e-3) mover.pos = walls.move(mover.pos, [bike.pos[0] + (dx / away) * 0.6, bike.pos[1] + (dz / away) * 0.6], RADIUS)
+      }
       const toPlayer = Math.atan2(mover.pos[0] - arioAt[0], mover.pos[1] - arioAt[1])
-      if (talk) mover.heading = turnToward(mover.heading, toPlayer + Math.PI, dt * 6)
-      player.object.position.set(mover.pos[0], 0, mover.pos[1])
-      player.object.rotation.y = mover.heading
-      player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
-      player.update(dt, mover.speed)
+      if (!riding) {
+        if (talk) mover.heading = turnToward(mover.heading, toPlayer + Math.PI, dt * 6)
+        player.object.position.set(mover.pos[0], 0, mover.pos[1])
+        player.object.rotation.y = mover.heading
+        player.play(mover.speed < 0.15 ? 'idle' : mover.speed < 2.6 ? 'walk' : 'run')
+        player.update(dt, mover.speed)
+      }
       friend.object.rotation.y = turnToward(friend.object.rotation.y, toPlayer, dt * 4)
       friend.play(talk ? 'talk' : !met && arioDistance() < WAVE_DISTANCE ? 'wave' : 'idle')
       friend.update(dt)
-      hud.showHint(canTalk())
-      follow.update(player.object.position, dt, buildings)
+      hud.showHint(canTalk() ? 'E - Ngobrol' : canMount() ? 'E - Naik motor' : canDismount() ? 'E - Turun' : null)
+      hud.showSpeed(riding ? bike.speed : null)
+      const fov = riding ? 60 + 8 * Math.max(0, bike.speed / MAX_SPEED) : 60
+      if (Math.abs(fov - camera.fov) > 0.05) {
+        camera.fov += (fov - camera.fov) * Math.min(1, dt * 3)
+        camera.updateProjectionMatrix()
+        view.csm.updateFrustums()
+      }
+      eye.set(mover.pos[0], 0, mover.pos[1])
+      follow.update(eye, dt, buildings)
     }
     plants.update(camera.position)
     lakes.forEach((lake) => lake.update(dt))
@@ -218,6 +277,11 @@ async function start() {
         teleport: (px: number, pz: number) => { mover = { ...mover, pos: [px, pz], speed: 0 } },
         look: (yaw: number, pitch = 0.12) => { follow.yaw = yaw; follow.pitch = pitch },
         player: () => mover,
+        bike: () => bike,
+        riding: () => riding,
+        nearMotor: () => { mover = { ...mover, pos: dismount(bike, walls), speed: 0 } },
+        openRoad: () => { bike = { ...bike, pos: [-90, -304.65], heading: -Math.PI / 2, speed: 0 }; motor.update(bike, 0) },
+        distance: (d: number) => { follow.reach = d },
         nearArio: () => { mover = { ...mover, pos: walls.nearestFree([arioAt[0] + 1.2, arioAt[1] + 1.2], RADIUS), speed: 0 } },
         stuck: () => walls.blocked(mover.pos, RADIUS - 0.01),
         time: () => time,
