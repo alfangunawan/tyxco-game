@@ -10,7 +10,7 @@ export function benchResult(frames: number[]): BenchResult {
 
 /** Titik uji [x, z]: Tokong Nanas, Danau Galau, asrama putra, Jl. Sukabirus. */
 export const BENCH_SPOTS: [string, number, number][] = [
-  ['tokong-nanas', -90, -30], ['danau-galau', 45, -185], ['asrama', -315, -470], ['sukabirus', -140, 490],
+  ['tokong-nanas', -92, -213], ['danau-galau', 45, -185], ['asrama', -315, -470], ['sukabirus', -140, 490],
 ]
 const SECONDS_PER_SPOT = 4
 

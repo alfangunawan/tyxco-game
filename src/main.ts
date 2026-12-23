@@ -4,6 +4,7 @@ import { Bench, BENCH_SPOTS } from './bench.ts'
 import { savedQuality, settingsFor } from './core/quality.ts'
 import { loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
+import { TOKONG_NANAS } from './map/corrections.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { FollowCamera } from './player/camera.ts'
 import { loadCharacter } from './player/character.ts'
@@ -17,6 +18,7 @@ import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
 import { buildPlants, scatter } from './world/plants.ts'
 import { createSky, type TimeOfDay } from './world/sky.ts'
+import { canopySolids, createTokongNanas } from './world/tokongNanas.ts'
 
 const DANAU_GALAU = 196663971
 /** Pusat kampus [x, z], tempat pohon paling rapat. */
@@ -66,7 +68,8 @@ async function start() {
   }
   await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
 
-  const solids = map.buildings.map((b) => b.ring).concat(map.water.map((w) => w.ring))
+  const tower = map.buildings.find((b) => b.id === TOKONG_NANAS)
+  const solids = [...map.buildings, ...map.water].map((b) => b.ring).concat(tower ? canopySolids(tower) : [])
   const collider = new Collider(solids)
   const narrow = new Collider([], map.roads.filter((r) => r.width <= 2).map((r) => r.line))
   const wide = new Collider([], map.roads.filter((r) => r.width > 2).map((r) => r.line))
@@ -78,7 +81,8 @@ async function start() {
 
   const world = [
     buildGround(map, { grass, asphalt, paving }),
-    buildBuildings(map.buildings, new Set(), { wall, roof: tiles, trim }),
+    buildBuildings(map.buildings, new Set([TOKONG_NANAS]), { wall, roof: tiles, trim }),
+    ...(tower ? [createTokongNanas(tower, wall)] : []),
     plants.group,
     ...lakes.map((l) => l.group),
   ]
