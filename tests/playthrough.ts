@@ -1,3 +1,4 @@
+import { hasil } from '../src/games/praktikum.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
 import { fresh } from '../src/story/save.ts'
 import { Story, type Chapter } from '../src/story/story.ts'
@@ -30,7 +31,11 @@ export function playAll(chapters: Chapter[]): Story[] {
         }
       }
       if (step.kind === 'main' && step.game === 'barisan') story.remember('telat', pick(2) ? 'ya' : 'tidak')
-      story.finish()
+      if (step.kind === 'main' && step.game === 'praktikum') {
+        const { nilai, kata } = hasil(pick(4))
+        story.remember('praktikum', kata)
+        story.finish({ nilai })
+      } else story.finish()
     }
     ends.push(story)
   }

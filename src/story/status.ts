@@ -22,3 +22,10 @@ export function ipk(s: Status, finished = s.nilai.length): number | null {
   const done = s.nilai.slice(0, finished)
   return done.length ? done.reduce((a, b) => a + b, 0) / done.length : null
 }
+
+/** Harga sekali makan (ribuan rupiah). */
+export const MEAL_PRICE = 15
+
+/** Makan di warung. `first`: pertama kali di bab ini. Bila uangnya kurang, ditraktir. */
+export const eat = (s: Status, first: boolean): Status =>
+  apply(s, { uang: s.uang >= MEAL_PRICE ? -MEAL_PRICE : 0, energi: 40, relasi: first ? 5 : 0 })

@@ -88,7 +88,7 @@ export const BAB1: Chapter = {
         { kind: 'ngobrol', who: 'ario', at: 'nanas', with: SEMUA, text: 'Kenalan dengan kelompok tujuh', script: kelompok },
         { kind: 'pindah', to: 'danau', time: 'sore' },
         { kind: 'ngobrol', who: 'ario', at: 'danau', with: SEMUA, text: 'Ngobrol dengan yang lain di tepi danau', script: sore },
-        { kind: 'potret' },
+        { kind: 'potret', at: 'danau' },
       ],
     },
   ],

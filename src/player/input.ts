@@ -1,12 +1,16 @@
 export interface InputState { x: number; z: number; run: boolean }
 
 const isTyping = (e: Event) => typeof HTMLElement !== 'undefined' && e.target instanceof HTMLInputElement
+const onButton = (e: Event) => typeof HTMLElement !== 'undefined' && e.target instanceof HTMLButtonElement
 
 export class Input {
   onInteract?: () => void
   onMenu?: () => void
   onMap?: () => void
   onChoice?: (index: number) => void
+  /** Backspace dan Enter, dipakai mini-game praktikum. */
+  onUndo?: () => void
+  onConfirm?: () => void
   private held = new Set<string>()
 
   constructor(target: EventTarget) {
@@ -19,6 +23,9 @@ export class Input {
         if (e.code === 'KeyE') this.onInteract?.()
         if (e.code === 'KeyM') this.onMap?.()
         if (e.code === 'Escape') this.onMenu?.()
+        if (e.code === 'Backspace') this.onUndo?.()
+        // Enter di atas tombol yang sedang dipilih sudah menekan tombol itu.
+        if (e.code.endsWith('Enter') && !onButton(e)) this.onConfirm?.()
         const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
         if (digit) this.onChoice?.(Number(digit[1]) - 1)
       }

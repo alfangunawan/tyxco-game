@@ -21,6 +21,8 @@ export interface Warung {
   door: P2
   inside: P2
   seats: { pos: P2; heading: number }[]
+  /** Tinggi permukaan meja di depan kursi-kursi itu. */
+  tableTop: number
   props: Prop[]
   /** Tinggi lantai di titik ini; 0 di luar. */
   height(p: P2): number
@@ -242,7 +244,7 @@ export function createTanjakan(building: Building, paint: WarungPaint = {}): War
 
   const inHall = (x: number, z: number) => Math.abs(x) <= half && z >= back && z <= hall
   return {
-    group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats,
+    group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats, tableTop: base + 0.76,
     doorway: frame.rect(-gate, gate, hall - THICK, hall), plot: frame.rect(-half - 0.3, half + 0.3, back - 0.3, rampLong + 0.2),
     door: frame.world(0, hall - THICK / 2), inside: frame.world(0, hall - 1.4),
     height(p) {
@@ -336,7 +338,7 @@ export function createWartegDanis(building: Building, paint: WarungPaint = {}): 
 
   const contains = (x: number, z: number) => Math.abs(x) <= half && z >= back && z <= 0
   return {
-    group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats,
+    group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats, tableTop: base + 0.815,
     doorway: frame.rect(door[0], door[1], -THICK, 0), plot: frame.rect(-half - 0.4, half + 0.4, back - 0.3, 1.6),
     door: frame.world(middle, -THICK / 2), inside: frame.world(middle, -2.4),
     height(p) { const [x, z] = frame.local(p); return Math.abs(x) <= half + 0.1 && z >= back && z <= 1.3 ? base : 0 },

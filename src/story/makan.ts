@@ -1,0 +1,52 @@
+import type { Script } from './dialogue.ts'
+import type { CastId } from './story.ts'
+
+export type ShopId = 'warteg' | 'tanjakan'
+/** Teman yang ikut duduk, dan obrolannya. Kunci ingatan `dompet` bernilai "kosong" bila uang pemain kurang. */
+export interface Meal { with: CastId[]; script: Script }
+
+const SEMUA: CastId[] = ['danis', 'ario', 'zharif', 'alifio', 'fadhlan']
+const kosong = { key: 'dompet', is: 'kosong' }
+
+/** Obrolan makan untuk setiap bab. */
+export const MAKAN: Record<number, Record<ShopId, Meal>> = {
+  1: {
+    warteg: {
+      with: [], script: {
+        mulai: { who: 'Penjual', text: 'Maba, ya? Kelihatan dari kartu namanya. Mau lauk apa?', next: 'pesan' },
+        pesan: { who: '{nama}', text: 'Nasi, tempe, sama telur baladonya, Bu.', next: 'utang' },
+        utang: { who: 'Penjual', text: 'Uangnya kurang? Nggak apa-apa, makan dulu. Kapan-kapan aja bayarnya.', when: kosong, next: 'akhir' },
+        akhir: { who: 'Penjual', text: 'Dihabisin, ya. Kuliah itu butuh tenaga.' },
+      },
+    },
+    tanjakan: {
+      with: [], script: {
+        mulai: { who: 'Penjual', text: 'Ngos-ngosan, Mas? Semua yang ke sini pertama kali juga begitu.', next: 'pesan' },
+        pesan: { who: '{nama}', text: 'Tanjakannya lumayan, Pak. Nasi ayam sama es teh, ya.', next: 'utang' },
+        utang: { who: 'Penjual', text: 'Uangnya kurang? Santai, bayar kalau ke sini lagi.', when: kosong, next: 'akhir' },
+        akhir: { who: 'Penjual', text: 'Siap. Es tehnya saya duluin.' },
+      },
+    },
+  },
+  2: {
+    warteg: {
+      with: SEMUA, script: {
+        mulai: { who: 'Danis', text: 'Telurnya masih ada. Hari ini hari baik.', next: 'traktir' },
+        traktir: { who: 'Danis', text: 'Uangmu habis, {nama}? Tenang, kali ini aku yang bayar.', when: kosong, next: 'catat' },
+        catat: { who: 'Zharif', text: 'Minggu ini kita udah makan di sini berkali-kali. Aku punya datanya.', next: 'bos' },
+        bos: { who: 'Fadhlan', text: 'Setor ke yang punya.', laugh: true },
+      },
+    },
+    tanjakan: {
+      with: SEMUA, script: {
+        mulai: { who: 'Ario', text: 'Siapa sih yang naruh warung enak di atas tanjakan?', next: 'lapar' },
+        lapar: { who: 'Danis', text: 'Strategi. Sampai atas pasti lapar.', laugh: true, next: 'traktir' },
+        traktir: { who: 'Danis', text: 'Uangmu habis, {nama}? Tenang, kali ini aku yang bayar.', when: kosong, next: 'gambar' },
+        gambar: { who: 'Alifio', text: 'Pemandangannya bagus. Kapan-kapan kugambar dari meja ini.' },
+      },
+    },
+  },
+}
+
+/** Obrolan untuk semester itu; sesudah bab terakhir memakai yang paling baru. */
+export const menu = (semester: number, shop: ShopId): Meal => MAKAN[Math.min(semester, Math.max(...Object.keys(MAKAN).map(Number)))][shop]

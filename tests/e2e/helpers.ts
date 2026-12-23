@@ -18,15 +18,17 @@ export async function begin(page: Page, name = 'Alfan') {
 /** Menunggu kartu bab atau layar gelap selesai. */
 export const settled = (page: Page) => expect.poll(() => evaluate(page, '__test.busy()'), { timeout: 40_000 }).toBe(false)
 
-/** Mulai dengan cerita yang sudah tamat: kampus bebas dijelajahi dan motor terbuka. */
-export async function roam(page: Page) {
-  const status = { nilai: [], energi: 80, uang: 500, relasi: 20 }
-  const save = JSON.stringify({ versi: 1, nama: 'Alfan', bab: 99, misi: 0, status, pilihan: {} })
-  await page.addInitScript((text) => { if (!localStorage.getItem('simpanan')) localStorage.setItem('simpanan', text) }, save)
+/** Melanjutkan dari simpanan di misi `misi` bab `bab`. */
+export async function resume(page: Page, bab: number, misi: number, status: object = {}, pilihan = {}) {
+  const save = { versi: 1, nama: 'Budi', bab, misi, status: { nilai: [], energi: 80, uang: 500, relasi: 20, ...status }, pilihan }
+  await page.addInitScript((text) => { if (!localStorage.getItem('simpanan')) localStorage.setItem('simpanan', text) }, JSON.stringify(save))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Lanjut jelajah kampus' }).click({ timeout: 60_000 })
+  await page.getByRole('button', { name: /^Lanjut/ }).click({ timeout: 60_000 })
   await settled(page)
+  return save
 }
+/** Mulai dengan cerita yang sudah tamat: kampus bebas dijelajahi dan motor terbuka. */
+export const roam = (page: Page, status = {}) => resume(page, 99, 0, status)
 
 /** Memulai percakapan di adegan sekarang dan memainkannya sampai habis; mengembalikan semua teksnya. */
 export async function talkThrough(page: Page, pick = 1, during?: () => Promise<void>) {
@@ -36,6 +38,12 @@ export async function talkThrough(page: Page, pick = 1, during?: () => Promise<v
   await page.keyboard.press('KeyE')
   await expect(box).toBeVisible()
   await during?.()
+  return finishTalk(page, pick)
+}
+
+/** Memainkan percakapan yang sedang terbuka sampai habis. */
+export async function finishTalk(page: Page, pick = 1) {
+  const box = page.getByRole('dialog', { name: 'Percakapan' })
   let text = ''
   for (let i = 0; i < 40 && (await box.isVisible()); i++) {
     text += await box.innerText()

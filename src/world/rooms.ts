@@ -307,7 +307,7 @@ export function createDormRoom(paint: RoomPaint): Interior {
     group: b.group, walls: b.walls, height, items: { kartu: tag }, seats: [],
     solids: [...b.walls, ...b.low, rect(0.88, 1.5, -1.55, -0.95)],
     spawn: { pos: [-0.2, -1.6], heading: 0, speed: 0 }, door: [-0.65, 2.45],
-    spots: { meja: { pos: [1, 0.1], heading: Math.PI / 2 }, tengah: { pos: [0.2, 1.4], heading: Math.PI } },
+    spots: { ranjang: { pos: [-0.8, 0.2], heading: -Math.PI / 2 }, meja: { pos: [1, 0.1], heading: Math.PI / 2 }, tengah: { pos: [0.2, 1.4], heading: Math.PI } },
     furniture: [{ kind: 'kursi-plastik', x: 1.2, z: -1.25, turn: Math.PI / 2 }],
   }
 }
@@ -381,7 +381,7 @@ export function createLab(paint: RoomPaint): Interior {
   return {
     group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], height, items: {}, seats, furniture,
     spawn: { pos: [3.85, 4.7], heading: Math.PI, speed: 0 }, door: [3.85, 4.95],
-    spots: { zharif: { pos: [0.9, ROWS[2] + 0.5], heading: Math.PI / 2 }, depan: { pos: [0, -4.2], heading: 0 } },
+    spots: { samping: { pos: [1.02, ROWS[2] - 0.05], heading: 0.95 }, depan: { pos: [0, -4.2], heading: 0 } },
   }
 }
 

@@ -13,7 +13,7 @@ export type Step =
   | { kind: 'ngobrol'; who: CastId; at: PlaceId; with: CastId[]; text: string; script: Script }
   | { kind: 'main'; game: 'barisan' | 'praktikum'; text: string }
   | { kind: 'pindah'; to: PlaceId; time: TimeOfDay }
-  | { kind: 'potret' }
+  | { kind: 'potret'; at: PlaceId }
 /** `at` dan `time`: tempat dan waktu misi dimulai bila dibuka dari simpanan atau di awal bab. */
 export interface Mission { name: string; at: PlaceId; time: TimeOfDay; steps: Step[]; effect?: Effect }
 /** `start` diberikan sekali saat bab dibuka, misalnya uang saku. */

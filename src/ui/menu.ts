@@ -117,6 +117,8 @@ export class PauseMenu {
   }
   close() {
     if (!this.open) return
+    // Fokus yang tertinggal di tombol tersembunyi akan menelan tombol Enter.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     this.screen.hidden = true
     this.onClose?.()
   }

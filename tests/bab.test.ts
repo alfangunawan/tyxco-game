@@ -1,7 +1,9 @@
 import { BAB1, tertinggal } from '../src/story/bab1.ts'
+import { BAB2 } from '../src/story/bab2.ts'
+import { MAKAN, menu } from '../src/story/makan.ts'
 import { validate } from '../src/story/dialogue.ts'
 import { CHAPTERS } from '../src/story/chapters.ts'
-import { ipk } from '../src/story/status.ts'
+import { eat, ipk, START } from '../src/story/status.ts'
 import { playAll, scripts } from './playthrough.ts'
 
 test.each(CHAPTERS.map((c) => [c.title, c] as const))('naskah bab %s sah, ringkas, dan tidak menyebut nama Alfan', (_, chapter) => {
@@ -23,3 +25,37 @@ test('semua kombinasi pilihan bab 1 mencapai akhir bab', () => {
   }
 })
 test('nama Tyxco belum disebut di bab 1', () => expect(JSON.stringify(BAB1)).not.toMatch(/tyxco/i))
+
+test('semua kombinasi pilihan dan hasil mini-game mencapai akhir bab 2', () => {
+  const all = playAll([BAB1, BAB2])
+  expect(all.length).toBeGreaterThanOrEqual(16)
+  for (const r of all) {
+    expect(r.step).toBeNull()
+    expect(r.status.nilai).toHaveLength(2)
+    expect(r.status.nilai[1]).toBeGreaterThanOrEqual(3)
+    expect(r.status.uang).toBe(1000)
+  }
+  expect(Math.max(...all.map((r) => r.status.nilai[1]))).toBeCloseTo(3.95)
+})
+test('Tyxco dipakai sebagai nama, dan artinya tidak dijelaskan', () => {
+  const text = JSON.stringify(BAB2)
+  expect(text).toContain("Artinya nggak usah dijelasin ke orang luar.")
+  expect(text).not.toMatch(/pribumi|cina|china|tionghoa/i)
+})
+test('uang kosong tetap bisa makan', () => expect(eat({ ...START, uang: 0 }, true)).toMatchObject({ uang: 0, energi: 100, relasi: 25 }))
+test('makan membayar 15 ribu, dan berkali-kali tidak menumpuk relasi', () => {
+  const s = { ...START, energi: 30 }
+  expect(eat(s, true)).toMatchObject({ uang: 485, energi: 70, relasi: 25 })
+  expect(eat(s, false).relasi).toBe(s.relasi)
+  expect(eat({ ...s, uang: 10 }, false).uang).toBe(10)
+})
+test('naskah makan sah di setiap bab, di kedua warung, juga saat dompet kosong', () => {
+  for (const both of Object.values(MAKAN)) for (const { script } of Object.values(both)) {
+    expect(validate(script, 'mulai')).toEqual([])
+    expect(Object.keys(script).length).toBeLessThanOrEqual(12)
+    expect(JSON.stringify(script)).not.toContain('Alfan')
+  }
+  // Setelah bab terakhir, naskah bab terakhir tetap dipakai.
+  expect(menu(99, 'warteg')).toBe(MAKAN[2].warteg)
+  expect(menu(1, 'tanjakan')).toBe(MAKAN[1].tanjakan)
+})

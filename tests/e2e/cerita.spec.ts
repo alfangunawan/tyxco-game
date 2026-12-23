@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { begin, collectErrors, evaluate, settled, talkThrough } from './helpers.ts'
+import { begin, collectErrors, evaluate, finishTalk, resume, roam, settled, talkThrough } from './helpers.ts'
 
 test('simpanan rusak tetap bisa mulai baru', async ({ page }) => {
   const errors = collectErrors(page)
@@ -84,13 +84,8 @@ test('bab 1: dari kamar, ikut barisan, sampai bertemu Ario', async ({ page }) =>
 test('bab 1: kelompok tujuh, muat ulang di tengah misi, sampai potret kenangan', async ({ page }) => {
   const errors = collectErrors(page)
   const step = () => evaluate(page, '__test.step()'), mission = () => evaluate(page, '__test.mission()')
-  const saved = { versi: 1, nama: 'Budi', bab: 0, misi: 1, status: { nilai: [3.4], energi: 77, uang: 500, relasi: 25 }, pilihan: { telat: 'tidak' } }
-  await page.addInitScript((text) => { if (!localStorage.getItem('simpanan')) localStorage.setItem('simpanan', text) }, JSON.stringify(saved))
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Lanjut Semester 1' }).click({ timeout: 60_000 })
-  await settled(page)
+  const saved = await resume(page, 0, 1, { nilai: [3.4], energi: 77, relasi: 25 }, { telat: 'tidak' })
 
-  // Muat ulang di tengah misi mengulang misi itu dari awal.
   await evaluate(page, '__test.toGoal()')
   await expect.poll(step).toBe('ngobrol')
   await page.reload()
@@ -138,4 +133,85 @@ test('tertinggal barisan bisa diulang atau dilanjutkan', async ({ page }) => {
   await page.keyboard.press('KeyE')
   await expect.poll(() => evaluate(page, '__test.step()')).toBe('ngobrol')
   expect(await talkThrough(page)).toContain('Woi, telat!')
+})
+
+test('bab 2: praktikum hanya dengan keyboard, lalu memilih belajar', async ({ page }) => {
+  const errors = collectErrors(page)
+  await resume(page, 1, 0, { nilai: [3.4] })
+  expect(await evaluate(page, '__test.room()')).toBe('kelas')
+  await talkThrough(page)
+  const lab = page.getByRole('dialog', { name: 'Praktikum' })
+  await expect(lab).toBeVisible()
+
+  // Waktu berhenti selama menu terbuka, dan menu tidak tertutup layar praktikum.
+  await page.keyboard.press('Escape')
+  const go = page.getByRole('button', { name: 'Lanjut', exact: true })
+  await expect(go).toBeVisible()
+  const held = await evaluate(page, '__test.lab().sisa')
+  await page.waitForTimeout(700)
+  expect(await evaluate(page, '__test.lab().sisa')).toBe(held)
+  await go.click()
+
+  // Salah dulu, lalu diperbaiki dengan Backspace.
+  for (const key of '32451') await page.keyboard.press(`Digit${key}`)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Baris 2 belum pas.')).toBeVisible()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace')
+  for (const answer of ['53412', '264153', '356214']) {
+    for (const key of answer) await page.keyboard.press(`Digit${key}`)
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('heading', { name: 'Semua benar!' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(lab).toBeHidden()
+  const text = await finishTalk(page, 1)
+  expect(text).toContain('Tiga-tiganya benar!')
+  expect(text).toContain('ikut belajar')
+  await expect.poll(() => evaluate(page, '__test.mission()'), { timeout: 30_000 }).toBe('Makan bareng')
+  expect(await evaluate(page, '__test.time()')).toBe('sore')
+  expect((await evaluate<{ status: { nilai: number[] } }>(page, '__test.saved()')).status.nilai[1]).toBeCloseTo(3.95)
+  expect(errors).toEqual([])
+})
+
+test('bab 2: makan bareng, nama Tyxco, potret, lalu bebas naik motor', async ({ page }) => {
+  const errors = collectErrors(page)
+  await resume(page, 1, 1, { nilai: [3.4, 3.5], uang: 1000, energi: 50 }, { praktikum: 'sebagian', kuis: 'makan' })
+  await evaluate(page, '__test.nearMotor()')
+  await expect(page.getByText('E - Ikut rombongan')).toBeVisible() // bukan "Naik motor"
+  await page.keyboard.press('KeyE')
+  await expect.poll(() => evaluate(page, '__test.step()'), { timeout: 20_000 }).toBe('ngobrol')
+  await settled(page)
+  const text = await talkThrough(page, 1)
+  expect(text).toContain('Pak Bos Danis')
+  expect(text).toContain('Artinya nggak usah dijelasin ke orang luar.')
+
+  await expect(page.getByRole('img', { name: 'Potret kenangan, semester 2' })).toBeVisible({ timeout: 20_000 })
+  await page.keyboard.press('KeyE')
+  await expect(page.getByRole('heading', { name: 'Bersambung ke semester 3' })).toBeVisible()
+  await settled(page)
+  // Satu kali makan: -15 ribu, energi +40, relasi +5 (dan +5 dari pilihan nama).
+  expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 985, energi: 90, relasi: 30 })
+  await evaluate(page, '__test.nearMotor()')
+  await expect(page.getByText('E - Naik motor')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('makan sendiri kapan saja, ditraktir saat uang habis, dan istirahat di kamar', async ({ page }) => {
+  await roam(page, { uang: 20, energi: 5 })
+  for (const treated of [false, true]) {
+    await evaluate(page, '__test.inside(1)')
+    await expect(page.getByText('E - Makan (Rp15rb)')).toBeVisible()
+    await page.keyboard.press('KeyE')
+    await expect(page.getByRole('dialog', { name: 'Percakapan' })).toBeVisible({ timeout: 10_000 })
+    expect((await finishTalk(page)).includes('kali ini aku yang bayar')).toBe(treated)
+    await settled(page)
+    expect(await evaluate(page, '__test.status()')).toMatchObject({ uang: 5, relasi: 25 })
+  }
+  expect(await evaluate(page, '__test.status()')).toMatchObject({ energi: 85 })
+  await evaluate(page, "__test.enter('kamar')")
+  await settled(page)
+  await evaluate(page, '__test.teleport(-0.7, 0.2)')
+  await expect(page.getByText('E - Istirahat')).toBeVisible()
+  await page.keyboard.press('KeyE')
+  await expect.poll(() => evaluate(page, '__test.status().energi'), { timeout: 10_000 }).toBe(100)
 })

@@ -3,6 +3,7 @@ import type { Quality } from './core/quality.ts'
 import type { View } from './core/renderer.ts'
 import { browserStorage } from './core/storage.ts'
 import * as barisan from './games/barisan.ts'
+import * as praktikum from './games/praktikum.ts'
 import { DOORS } from './map/places.ts'
 import { createRouter, routeLength } from './map/route.ts'
 import type { MapData, P2 } from './map/types.ts'
@@ -16,12 +17,15 @@ import { dismount, MAX_SPEED, ride, type Rider } from './player/riding.ts'
 import { tertinggal } from './story/bab1.ts'
 import { CHAPTERS } from './story/chapters.ts'
 import { Dialogue, type Script } from './story/dialogue.ts'
+import { menu as mealAt, type ShopId } from './story/makan.ts'
 import { addPhoto, fresh, store } from './story/save.ts'
-import type { Effect } from './story/status.ts'
+import { eat, MEAL_PRICE, type Effect } from './story/status.ts'
 import { Story, type CastId, type PlaceId } from './story/story.ts'
 import type { Hud } from './ui/hud.ts'
 import { PauseMenu, type StartScreen } from './ui/menu.ts'
 import { Minimap } from './ui/minimap.ts'
+import { PraktikumScreen } from './ui/praktikum.ts'
+import { createDishes } from './world/dishes.ts'
 import type { Motor } from './world/motor.ts'
 import { createDormRoom, createLab, furnish, type Interior, type RoomPaint } from './world/rooms.ts'
 import type { TimeOfDay } from './world/sky.ts'
@@ -44,8 +48,10 @@ const NANAS: P2 = [-106, -227]
 /** Jarak lari yang menghabiskan satu energi (m). */
 const METERS_PER_ENERGY = 50
 const DOOR_DISTANCE = 1.8
-/** Kursi pertama yang dipakai di lab: baris ketiga di sisi lorong; sebelahnya untuk Zharif. */
-const LAB_SEAT = 10
+/** Kursi lab untuk pemain dan Zharif di sebelahnya; yang lain berdiri di samping meja. */
+const LAB_SEATS = [10, 11]
+/** Yang dibutuhkan untuk menyiapkan sebuah obrolan; `who` kosong bila hanya ada penjual. */
+interface Scene { who: CastId | null; at: PlaceId; with: CastId[]; script: Script }
 const ROOMS = { kamar: createDormRoom, kelas: createLab }
 export type RoomId = keyof typeof ROOMS
 const DOOR_HINT: Record<RoomId | 'keluar', string> = { kamar: 'Masuk kamar', kelas: 'Masuk kelas', keluar: 'Keluar' }
@@ -95,13 +101,18 @@ export async function createPlay(world: World): Promise<Play> {
   /** Motor tidak boleh masuk lewat pintu warung. */
   const rideWalls = new Collider([...obstacles, ...shops.map((s) => s.doorway)], [], water)
   const free = (p: P2) => outside.walls.nearestFree(p, RADIUS)
-  const input = new Input(window), follow = new FollowCamera(camera, canvas), minimap = new Minimap(ui, map)
+  const input = new Input(window), follow = new FollowCamera(camera, canvas), minimap = new Minimap(ui, map), screen = new PraktikumScreen(ui)
 
   /** Tempat pemain sekarang: dunia luar atau satu ruangan. */
   let here = outside, room: RoomId | null = null
   let mover: Mover = { pos: free(START), heading: Math.PI, speed: 0 }
   /** Tempat duduk pemain, atau null bila berdiri. */
-  let seat: { pos: P2; heading: number } | null = null
+  let seat: { pos: P2; heading: number } | null = null, seatAt: PlaceId | null = null
+  /** Yang dipandang kamera selama ngobrol, atau null bila mengikuti pemain. */
+  let focus: P2 | null = null
+  /** Makan di luar cerita; selama itu adegan cerita menunggu. */
+  let meal: (Scene & { at: ShopId }) | null = null
+  let lab: praktikum.Praktikum | null = null
   /** Kamera diam untuk potret. */
   let shot: { eye: THREE.Vector3; look: THREE.Vector3 } | null = null
   /** Lebih dari nol selagi layar berganti; pemain dan mini-game berhenti. */
@@ -122,7 +133,7 @@ export async function createPlay(world: World): Promise<Play> {
   cast.floor = ground.height
 
   const paused = () => busy > 0 || menu.open || minimap.big
-  const idle = () => playing && !talk && !paused()
+  const idle = () => playing && !talk && !lab && !paused()
   /** Motor terkunci sampai cerita yang ada selesai. */
   const unlocked = () => story.chapter === null
   const distance = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -162,9 +173,31 @@ export async function createPlay(world: World): Promise<Play> {
     return !room && distance(mover.pos, placeAt(at)) < (shopOf(at) ? 4 : ARRIVED)
   }
 
+  const dishes = new Map<string, THREE.Group>()
+  /** Menghidangkan makanan di depan `n` orang di warung itu; null membereskan meja. */
+  const serve = (shop: Warung | null, n = 0) => {
+    for (const d of dishes.values()) d.visible = false
+    if (!shop) return
+    const key = `${shops.indexOf(shop)}-${n}`
+    if (!dishes.has(key)) { const d = createDishes(shop.seats.slice(0, n), shop.tableTop); dishes.set(key, d); world.add(d) }
+    dishes.get(key)!.visible = true
+  }
+  /** Bangun dari kursi. Di warung berarti selesai makan dan membayar. */
+  const release = () => {
+    serve(null)
+    if (seatAt && shopOf(seatAt)) {
+      const key = `makan${story.semesters}`
+      story.status = eat(story.status, !(key in story.memory))
+      story.remember(key, 'ya')
+    }
+    seat = seatAt = focus = null
+    follow.reach = 3.2
+  }
+  /** Tempat berdiri di samping kursi yang sedang diduduki. */
+  const beside = (): P2 => (seatAt && shopOf(seatAt) ? [...shopOf(seatAt)!.inside] : here.walls.nearestFree(mover.pos, RADIUS))
   /** Menaruh pemain; kamera di belakangnya. */
   const put = (pos: P2, heading: number) => {
-    seat = null
+    release()
     mover = { pos, heading, speed: 0 }
     follow.yaw = heading + Math.PI
     follow.pitch = 0.12
@@ -214,34 +247,38 @@ export async function createPlay(world: World): Promise<Play> {
   // --- Teman ---
 
   let route: ((from: P2, to: P2) => P2[]) | null = null
-  const members = () => { const s = story.scene; return s ? [s.who, ...s.with] : [] }
+  const current = (): Scene | null => meal ?? story.scene
+  const members = () => { const s = current(); return s ? [...(s.who ? [s.who] : []), ...s.with] : [] }
+  /** Kursi yang dipakai di tempat itu; yang pertama untuk pemain. */
+  const seatsAt = (at: PlaceId) => shopOf(at)?.seats ?? (at === 'kelas' ? LAB_SEATS.map((i) => here.room!.seats[i]) : null)
   type Spot = { pos: P2; heading: number; pose: 'berdiri' | 'duduk'; y: number }
   /** Adegan yang sedang disiapkan: tempat setiap teman, dan tempat pemain bila mereka berdiri. */
-  let staged: { scene: NonNullable<Story['scene']>; spots: Map<CastId, Spot>; slot: P2 | null; center: P2 } | null = null
+  let staged: { scene: Scene; spots: Map<CastId, Spot>; slot: P2 | null; center: P2 } | null = null
   const settle = (id: CastId) => { const { pos, heading, pose, y } = staged!.spots.get(id)!; cast.place(id, pos, heading, pose, y) }
   /**
    * Menaruh teman di adegan berikutnya. Yang masih terlihat pemain berjalan ke sana lewat jalan;
    * `hidden` berarti layar sedang gelap, jadi semuanya langsung dipindah.
    */
   const stage = (hidden: boolean) => {
-    const { scene } = story
+    const scene = current()
     if (!hidden && scene && staged?.scene === scene) return
     if (hidden || !scene) { cast.hideAll(); staged = null }
     if (!scene || roomOf(scene.at) !== room) return
     const ids = members(), n = ids.length
     // Tempat duduk pertama disisakan untuk pemain.
-    const seats = shopOf(scene.at)?.seats ?? (scene.at === 'kelas' ? here.room!.seats.slice(LAB_SEAT) : null)
+    const seats = seatsAt(scene.at)
     const center = seats ? seats[0].pos : placeAt(scene.at)
     const toward = Math.atan2(mover.pos[0] - center[0], mover.pos[1] - center[1])
-    const spots = seats ? seats.slice(1, n + 1) : circle(center, toward, n, free)
+    const sitting = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'duduk' as const }), standing = (s: { pos: P2; heading: number }) => ({ ...s, pose: 'berdiri' as const })
+    const spots = seats ? [...seats.slice(1).map(sitting), ...(here.room ? [standing(here.room.spots.samping)] : [])] : circle(center, toward, n, free).map(standing)
     staged = {
       scene, center, slot: seats ? null : free(opening(center, toward, n)),
-      spots: new Map(ids.map((id, i) => [id, { ...spots[i], pose: seats ? 'duduk' : 'berdiri', y: here.floor.height(spots[i].pos) }])),
+      spots: new Map(ids.map((id, i) => [id, { ...spots[i], y: here.floor.height(spots[i].pos) }])),
     }
     for (const id of ids) {
       const now = cast.where(id), { pos } = staged.spots.get(id)!
       if (!now || distance(now, mover.pos) > OUT_OF_SIGHT) settle(id)
-      else if (distance(now, pos) > 1) cast.walk(id, [...(route?.(now, placeAt(scene.at)) ?? []), pos], WALK_SPEED)
+      else if (distance(now, pos) > 1) cast.walk(id, [...(route?.(now, placeAt(scene.at)) ?? []), shopOf(scene.at)?.inside ?? pos], WALK_SPEED)
     }
   }
   /** Teman yang sudah jauh dari pemain, atau sudah sampai, langsung menempati tempatnya. */
@@ -250,7 +287,7 @@ export async function createPlay(world: World): Promise<Play> {
     for (const [id, { pos, pose }] of staged.spots) {
       const now = cast.where(id)
       if (!now) continue
-      if (cast.walking(id) ? distance(now, mover.pos) > OUT_OF_SIGHT : pose === 'duduk' && distance(now, pos) < 1 && distance(now, pos) > 0) settle(id)
+      if (cast.walking(id) ? distance(now, mover.pos) > OUT_OF_SIGHT : pose === 'duduk' && distance(now, pos) > 0.01) settle(id)
     }
   }
 
@@ -273,13 +310,11 @@ export async function createPlay(world: World): Promise<Play> {
     player.gesture(line?.self ? 'talk' : line?.laugh ? 'laugh' : null)
     if (!talk || line) return
     talk = null
-    lock()
     afterTalk()
+    if (!talk && !lab) lock()
   }
   const advance = () => { if (!menu.open) { talk?.advance(); refresh() } }
   const choose = (i: number) => { if (talk && !menu.open) { talk.choose(i); refresh() } }
-  /** Yang dipandang kamera selama ngobrol, atau null bila mengikuti pemain. */
-  let focus: P2 | null = null
   /** Pemain masuk ke lingkaran, dan kamera menyorot semuanya dari samping belakangnya. */
   const frame = () => {
     const { spots, slot, center } = staged!
@@ -294,20 +329,29 @@ export async function createPlay(world: World): Promise<Play> {
     const s = story.step
     return s?.kind === 'ngobrol' && roomOf(s.at) === room && members().some((id) => { const p = cast.where(id); return p && distance(p, mover.pos) < TALK_DISTANCE })
   }
+  /** Duduk bila tempatnya punya kursi, lalu kamera menyorot semuanya. */
+  const join = (at: PlaceId) => {
+    const seats = seatsAt(at)
+    if (seats) { seat = seats[0]; seatAt = at }
+    serve(shopOf(at), members().length + 1)
+    for (const id of members()) if (cast.walking(id)) settle(id)
+    frame()
+  }
   const startTalk = () => {
     const s = story.step
     if (s?.kind !== 'ngobrol') return
-    const shop = shopOf(s.at)
-    if (shop) seat = shop.seats[0]
-    if (s.at === 'kelas') seat = here.room!.seats[LAB_SEAT]
-    for (const id of members()) if (cast.walking(id)) settle(id)
-    frame()
+    join(s.at)
     converse(s.script, () => {
-      focus = null
-      follow.reach = 3.2
-      if (shop) { mover = { ...mover, pos: [...shop.inside] }; seat = null }
+      if (!seat) { focus = null; follow.reach = 3.2 }
       next()
     })
+  }
+  /** Makan kapan saja di luar adegan cerita. */
+  const haveMeal = async (at: ShopId) => {
+    const dompet = story.status.uang < MEAL_PRICE ? 'kosong' : 'ada'
+    const { with: friends, script } = mealAt(story.chapter?.semester ?? Infinity, at)
+    await change(() => { meal = { who: null, at, with: friends, script }; stage(true); join(at) })
+    converse(script, () => void change(() => { const pos = beside(); meal = null; put(pos, mover.heading); stage(true) }), { ...story.memory, dompet })
   }
 
   // --- Jalannya cerita ---
@@ -321,17 +365,22 @@ export async function createPlay(world: World): Promise<Play> {
   }
   const begin = async () => {
     const s = story.step
+    // Tetap duduk bila langkah berikutnya di kursi yang sama; `pindah` dan `potret` membangunkan di balik layar gelap.
+    const stays = s?.kind === 'pindah' || s?.kind === 'potret' || (s?.kind === 'main' && s.game === 'praktikum') || (s?.kind === 'ngobrol' && s.at === seatAt)
+    if (seat && !stays) put(beside(), mover.heading)
     stage(false)
-    if (s?.kind === 'pindah') {
+    if (s?.kind === 'pergi' && s.ride && !room) parade()
+    if (seat && s?.kind === 'ngobrol') startTalk()
+    else if (s?.kind === 'pindah') {
       await change(async () => { await setTime(s.time, 0); await arrive(s.to); hideLine() })
       next()
-    } else if (s?.kind === 'main') await startGame()
-    else if (s?.kind === 'potret') await portrait()
+    } else if (s?.kind === 'main') await (s.game === 'barisan' ? startGame() : startLab())
+    else if (s?.kind === 'potret') await portrait(s.at)
   }
   /** Kartu bab menutupi layar selama teman dan ruangan dimuat. */
   const openChapter = async (title = story.chapter?.title, subtitle = `Semester ${story.chapter?.semester}`) => {
     const { mission } = story
-    await hold(() => hud.chapterCard(title ?? 'Bersambung', title ? subtitle : `Sampai jumpa di semester ${CHAPTERS.length + 1}. Kampusnya bebas dijelajahi.`, (async () => {
+    await hold(() => hud.chapterCard(title ?? `Bersambung ke semester ${CHAPTERS.length + 1}`, title ? subtitle : 'Kampusnya bebas dijelajahi. Motormu juga sudah bisa dipakai.', (async () => {
       await cast.load(FRIENDS)
       route ??= createRouter(map)
       hideLine()
@@ -343,15 +392,29 @@ export async function createPlay(world: World): Promise<Play> {
     await begin()
   }
 
-  /** Berjajar menghadap kamera, lalu dipotret. */
-  const portrait = () => hold(async () => {
-    const line = [...FRIENDS]
+  /** Rombongan berangkat duluan dari sekitar pemain. */
+  const parade = () => {
+    if (!staged) return
+    const { scene } = staged, ids = members(), way = route?.(mover.pos, placeAt(scene.at)) ?? [], goal = shopOf(scene.at)?.inside ?? placeAt(scene.at)
+    circle(mover.pos, mover.heading + Math.PI, ids.length, free).forEach(({ pos, heading }, i) => {
+      cast.place(ids[i], pos, heading, 'berdiri', ground.height(pos))
+      cast.walk(ids[i], [...way.slice(1), goal], WALK_SPEED)
+    })
+  }
+
+  /** Berjajar menghadap kamera, lalu dipotret. Di warung, di depan papan namanya. */
+  const portrait = (place: PlaceId) => hold(async () => {
+    const line = [...FRIENDS], shop = shopOf(place)
     await hud.dark(() => {
-      const [x, z] = lake
-      line.forEach((id, i) => cast.place(id, [x + (i < 3 ? i - 3 : i - 2) * 0.68, z + (i % 2) * 0.12], 0, 'berdiri', 0))
-      put([x, z], 0)
+      const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : 0
+      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0
+      /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
+      const at = (side: number, out: number): P2 => [cx + fz * side + fx * (out + ahead), cz - fx * side + fz * (out + ahead)]
+      line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
+      put(at(0, 0), facing)
       cast.laughing = new Set<CastId>(['danis', 'ario'])
-      shot = { eye: new THREE.Vector3(x + 0.3, 1.5, z + 3.3), look: new THREE.Vector3(x, 1.2, z) }
+      const eye = at(0.3, 3.3), look = at(0, 0)
+      shot = { eye: new THREE.Vector3(eye[0], 1.5, eye[1]), look: new THREE.Vector3(look[0], shop ? 1.5 : 1.2, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
     const jpeg = world.snapshot(), { semester } = story.chapter!
@@ -409,6 +472,26 @@ export async function createPlay(world: World): Promise<Play> {
     }, {}, () => { again = true })
   }
 
+  // --- Praktikum ---
+
+  const showLab = (p: praktikum.Praktikum | null) => { lab = p; screen.show(p) }
+  const startLab = () => { showLab(praktikum.mulai()); document.exitPointerLock() }
+  const edit = (change: (p: praktikum.Praktikum) => praktikum.Praktikum) => { if (lab && !paused()) showLab(change(lab)) }
+  const endLab = (again: boolean) => {
+    if (!lab?.selesai || paused()) return
+    const { nilai, kata } = praktikum.hasil(lab.benar)
+    if (again) return startLab()
+    showLab(null)
+    story.remember('praktikum', kata)
+    next({ nilai })
+  }
+  screen.onPilih = (i) => edit((p) => praktikum.pilih(p, i))
+  screen.onBatal = (from) => edit((p) => praktikum.batal(p, from))
+  screen.onPeriksa = () => edit(praktikum.periksa)
+  screen.onSelesai = endLab
+  input.onUndo = () => screen.onBatal!()
+  input.onConfirm = () => (lab?.selesai ? endLab(false) : screen.onPeriksa!())
+
   // --- Motor ---
 
   const mount = () => {
@@ -435,19 +518,24 @@ export async function createPlay(world: World): Promise<Play> {
   const action = (): { text: string; run(): void } | null => {
     if (!idle()) return null
     if (riding) return Math.abs(bike.speed) < DISMOUNT_SPEED ? { text: 'Turun', run: getOff } : null
-    if (canTalk()) return { text: shopOf(story.scene!.at) ? 'Duduk bareng' : 'Ngobrol', run: startTalk }
+    if (canTalk()) return { text: seatsAt(story.scene!.at) ? 'Duduk bareng' : 'Ngobrol', run: startTalk }
     const s = story.step, desk = here.room?.spots.meja
     if (s?.kind === 'ambil' && room === roomOf(s.at) && desk && distance(mover.pos, desk.pos) < 1.3) {
       return { text: 'Ambil kartu nama', run() { here.room!.items.kartu.visible = false; next() } }
     }
+    const bed = room === 'kamar' && here.room!.spots.ranjang
+    if (bed && story.status.energi < 100 && distance(mover.pos, bed.pos) < 0.9) return { text: 'Istirahat', run: () => void change(() => story.apply({ energi: 100 })) }
+    const shop = !room && !game && (['tanjakan', 'warteg'] as const).find((at) => distance(mover.pos, shopOf(at)!.inside) < 2)
+    if (shop && story.scene?.at !== shop) return { text: `Makan (Rp${MEAL_PRICE}rb)`, run: () => void haveMeal(shop) }
     const door = doorway()
     if (door) return { text: DOOR_HINT[door], run: () => void (door === 'keluar' ? leave() : enter(door)) }
     if (unlocked() && !room && distance(mover.pos, bike.pos) < MOUNT_DISTANCE) return { text: 'Naik motor', run: mount }
+    if (s?.kind === 'pergi' && s.ride && !room) return { text: s.ride, run: () => void change(() => arrive(s.to)) }
     return null
   }
-  const showMenu = () => { menuShownAt = performance.now(); bike = { ...bike, speed: 0 }; menu.show(!talk); hud.askClick(false); document.exitPointerLock() }
+  const showMenu = () => { menuShownAt = performance.now(); bike = { ...bike, speed: 0 }; menu.show(!talk && !lab); hud.askClick(false); document.exitPointerLock() }
   const toggleMap = () => {
-    if (!playing || talk || menu.open || busy) return
+    if (!playing || talk || lab || menu.open || busy) return
     minimap.toggleBig()
     if (!minimap.big) return lock()
     bike = { ...bike, speed: 0 }
@@ -457,12 +545,15 @@ export async function createPlay(world: World): Promise<Play> {
   canvas.addEventListener('click', () => { if (idle()) lock() })
   // Saat kursor terkunci, Esc hanya melepas kunci dan tidak sampai ke halaman.
   document.addEventListener('pointerlockchange', () => {
+    // Kunci yang diminta tepat sebelum percakapan atau praktikum dibuka baru datang sekarang.
+    if (document.pointerLockElement && (talk || lab)) return document.exitPointerLock()
     if (document.pointerLockElement) hud.askClick(false)
     else if (idle()) showMenu()
   })
-  menu.onClose = () => { if (!talk) lock() }
+  menu.onClose = () => { if (!talk && !lab) lock() }
   hud.onAdvance = advance
-  hud.onChoice = input.onChoice = choose
+  hud.onChoice = choose
+  input.onChoice = (i) => { if (!lab) choose(i); else if (!lab.selesai) screen.onPilih!(i); else if (i < 2) endLab(i === 1 && lab.benar < praktikum.SOAL.length) }
   input.onMenu = () => {
     if (!playing || busy) return
     if (minimap.big) return toggleMap()
@@ -535,6 +626,8 @@ export async function createPlay(world: World): Promise<Play> {
       for (const c of line) { c.play('idle'); c.update(dt) }
       if (distance(mover.pos, linePlaces()[0]) > 70) hideLine()
     }
+    // Jeda panjang, misalnya pindah tab, tidak menghabiskan waktu.
+    if (lab && !lab.selesai && !paused()) showLab(praktikum.detik(lab, Math.min(dt, 0.1) * rush))
     motor.object.visible = !room && unlocked()
     if (!riding) {
       const partner = talk && cast.speaker && cast.where(cast.speaker)
@@ -564,7 +657,8 @@ export async function createPlay(world: World): Promise<Play> {
     }
     if (playing) minimap.update(room ? DOORS[room] : mover.pos, mover.heading, motor.object.visible ? bike.pos : null)
     const at = focus ?? mover.pos
-    eye.set(at[0], here.floor.height(at), at[1])
+    // Saat duduk, kamera memandang lebih rendah supaya mejanya tidak tertutup kotak percakapan.
+    eye.set(at[0], here.floor.height(at) - (seat && focus ? 0.5 : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, here.view, here.floor)
   }
   if (import.meta.env.DEV) {
@@ -579,7 +673,7 @@ export async function createPlay(world: World): Promise<Play> {
         openRoad: () => { bike = { ...bike, pos: [-90, -304.65], heading: -Math.PI / 2, speed: 0 }; motor.update(bike, 0) },
         distance: (d: number) => { follow.reach = d },
         /** Ke depan teman di adegan sekarang. */
-        toScene: () => { const at = story.scene!.at, shop = shopOf(at), [x, z] = placeAt(at); put(shop ? [...shop.inside] : free([x, z + 2]), Math.PI) },
+        toScene: () => { const at = story.scene!.at, shop = shopOf(at), [x, z] = placeAt(at); if (here.room) return put(here.walls.nearestFree([...staged!.spots.values()][0].pos, RADIUS), Math.PI); put(shop ? [...shop.inside] : free([x, z + 2]), Math.PI) },
         /** Ke tujuan langkah sekarang. */
         toGoal: () => { const s = story.step; if (s && 'to' in s) put(free(placeAt(s.to)), 0) },
         toDesk: () => put([...here.room!.spots.meja.pos], Math.PI / 2),
@@ -592,6 +686,7 @@ export async function createPlay(world: World): Promise<Play> {
         rush: (n: number) => { rush = n },
         busy: () => busy > 0,
         walking: (id: CastId) => cast.walking(id),
+        where: (id: CastId) => cast.where(id),
         atShop: (i: number) => {
           const { door, inside } = shops[i], dx = door[0] - inside[0], dz = door[1] - inside[1], d = Math.hypot(dx, dz)
           mover = { ...mover, pos: [door[0] + (dx / d) * 7, door[1] + (dz / d) * 7], speed: 0 }
@@ -605,6 +700,8 @@ export async function createPlay(world: World): Promise<Play> {
         atDoor: (id: RoomId) => { put(free(DOORS[id]), 0); return mover.pos },
         toExit: () => { if (here.room) put([...here.room.door], 0) },
         enter: (id: RoomId) => enter(id),
+        lab: () => lab && { ...lab },
+        inside: (i: number) => put([...shops[i].inside], 0),
         sit: (i: number) => { seat = here.room!.seats[i] },
         floor: () => here.floor.height(mover.pos),
         stuck: () => here.walls.blocked(mover.pos, RADIUS - 0.01),
