@@ -4,12 +4,14 @@ import { DARK_GLASS, GREY, Kit, RED, sign, surface, WHITE } from './kit.ts'
 
 /*
  * Ciri dari foto kiriman pemilik dan citra publik (acuan bentuk saja):
- * - Enam cangkang krem berbentuk sabit. Tiap cangkang diapit dua lengkung rangka pipa merah yang bertemu di kaki.
+ * - Enam cangkang krem berbentuk sabit. Tiap cangkang diapit dua lengkung rangka pipa abu-abu yang bertemu di kaki.
  * - Di antara kaki-kaki itu terlihat kaca gelap; ujung barat daya ditutup kubah kaca di atas dinding putih rendah.
  * - Cangkang terdepan paling besar dan condong keluar. Mukanya kaca di tengah, sirip abu kebiruan di kedua sisi,
  *   dengan kanopi putih melengkung bertiang dan kusen pintu merah.
  */
 const CREAM = new THREE.Color(0xe4dac3), UNDER = new THREE.Color(0xdcc79a), SLATE = new THREE.Color(0x7f93a8), LOUVER = new THREE.Color(0x6a7681)
+/** Abu-abu menurut pemilik; foto kirimannya sempat memperlihatkan merah. */
+const TRUSS = new THREE.Color(0x8d9193)
 /** Pangkal (barat daya) dan arah poros bangunan, dibaca dari denah. */
 const ORIGIN = [-27, -341] as const
 const AXIS = [0.611, -0.792] as const
@@ -88,10 +90,10 @@ export function createConventionHall(_: Building, paint?: THREE.Material): THREE
         return p.add(new THREE.Vector3(AXIS[0] * side * arch, 0, AXIS[1] * side * arch))
       }
       for (let k = 0; k < steps; k++) {
-        kit.painted(kit.bar(chord(k, 0.15, 0), chord(k + 1, 0.15, 0), 0.15, 6), RED)
-        kit.painted(kit.bar(chord(k, 1.3, v ? 0.5 : -0.5), chord(k + 1, 1.3, v ? 0.5 : -0.5), 0.15, 6), RED)
+        kit.painted(kit.bar(chord(k, 0.15, 0), chord(k + 1, 0.15, 0), 0.15, 6), TRUSS)
+        kit.painted(kit.bar(chord(k, 1.3, v ? 0.5 : -0.5), chord(k + 1, 1.3, v ? 0.5 : -0.5), 0.15, 6), TRUSS)
         const up = k % 2 === 0, side = v ? 0.5 : -0.5
-        kit.painted(kit.bar(chord(k, up ? 0.15 : 1.3, up ? 0 : side), chord(k + 1, up ? 1.3 : 0.15, up ? side : 0), 0.07, 5), RED)
+        kit.painted(kit.bar(chord(k, up ? 0.15 : 1.3, up ? 0 : side), chord(k + 1, up ? 1.3 : 0.15, up ? side : 0), 0.07, 5), TRUSS)
       }
     }
   })

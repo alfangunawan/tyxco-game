@@ -33,9 +33,9 @@ Semuanya fiksi. Lama bermain sekitar 12 menit. Nama pemain mengikuti isian di aw
 1. *Praktikum (mini-game).* Lab di Tokong Nanas, duduk di sebelah Zharif. Susun potongan kode untuk tiga soal dalam 150 detik.
 2. *Besok kuis.* **Keputusan:** belajar dulu dengan Zharif (nilai naik) atau langsung makan dengan Danis (relasi dan energi naik). Dua-duanya berakhir di warteg.
 3. *Berangkat.* Jalan kaki sendiri, atau ikut rombongan dengan transisi singkat.
-4. *Tyxco lahir.* Berenam di Warteg Danis. Lelucon pertama: Danis disangka pemilik warteg. Grup chat mereka masih bernama "Kelompok 7 (fix) (fix banget)". Danis mengganti nama grup dengan tangan berminyak, terkirim "tyxco", dan tidak ada yang mau mengubahnya. Potret kenangan bab 2.
+4. *Tyxco lahir.* Berenam di Warteg Danis. Lelucon pertama: Danis disangka pemilik warteg. Grup chat mereka masih bernama "Kelompok 7 (fix) (fix banget)". Seharian Danis melontarkan satu candaan, "tyxco", dan yang lain ikut-ikutan menyebutnya sampai keceplosan memanggil satu sama lain begitu. Akhirnya kata itu dijadikan nama grup. Potret kenangan bab 2.
 
-Asal-usul nama Tyxco itu karangan. Bila pemilik punya cerita aslinya, hanya naskah langkah 4 yang diganti.
+Asal-usul nama Tyxco mengikuti cerita pemilik: berawal dari candaan Danis yang terus disebut-sebut. Kata itu aslinya sebutan yang sedikit rasis untuk orang pribumi, dan circle ini memakainya untuk diri mereka sendiri. Di game artinya tidak dijelaskan; cukup satu kalimat, "Artinya nggak usah dijelasin ke orang luar." Kata itu hanya dipakai sebagai nama circle, tidak pernah untuk mengejek tokoh lain, dan tidak ada tokoh dari etnis tertentu yang dijadikan bahan lelucon.
 
 ### Wajah Tyxco
 
