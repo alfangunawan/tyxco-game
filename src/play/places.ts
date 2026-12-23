@@ -6,7 +6,7 @@ import { nearestRoadPoint, RADIUS } from '../player/movement.ts'
 import { eat } from '../story/status.ts'
 import type { PlaceId } from '../story/story.ts'
 import { createDishes } from '../world/dishes.ts'
-import { createDormRoom, createLab, furnish, type RoomPaint } from '../world/rooms.ts'
+import { createDormRoom, createLab, daylight, furnish, type RoomPaint } from '../world/rooms.ts'
 import type { Warung } from '../world/warung.ts'
 import { distance, type Area, type Seat, type Session } from './session.ts'
 
@@ -90,6 +90,7 @@ export function createPlaces(g: Session) {
     if (g.here.room) g.here.room.group.visible = false
     if (place.room) {
       place.room.group.visible = true
+      daylight(place.room, world.time())
       if (place.room.items.kartu) place.room.items.kartu.visible = g.story.step?.kind === 'ambil'
     }
     world.indoors(place.room !== null)

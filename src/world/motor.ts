@@ -21,6 +21,8 @@ export interface Motor {
   /** Tujuan tangan dan kaki, kiri lalu kanan. */
   grip: Grip
   update(r: Rider, dt: number): void
+  /** Lampu depan ada di dunia hanya saat malam, dan terang hanya saat motornya dinaiki. */
+  headlight(night: boolean, on: boolean): void
 }
 
 interface Section { at: number; x?: number; c: number; rx: number; r: number; pow?: number }
@@ -208,8 +210,23 @@ export function createMotor(color = 0xa3161b): Motor {
     hands: [spot(steering, 0.29, bar + 0.055, -0.125), spot(steering, -0.29, bar + 0.055, -0.125)],
     feet: [spot(object, 0.11, 0.4, 0.12), spot(object, -0.11, 0.4, 0.12)],
   }
+  const beam = new THREE.SpotLight(0xfff0d8, 0, 60, 0.62, 0.9, 1), aim = spot(object, 0, -0.4, 16)
+  beam.position.set(0, 1, 0.75)
+  beam.target = aim
+  const lens = look.lamp as THREE.MeshPhysicalMaterial, rear = look.red as THREE.MeshStandardMaterial
+  lens.emissive.set(0xfff0d8)
+  rear.emissive.set(0xff1408)
+  lens.emissiveIntensity = rear.emissiveIntensity = 0
   return {
     object, seat, grip,
+    headlight(night, on) {
+      if (night) object.add(beam)
+      else beam.removeFromParent()
+      const lit = night && on
+      beam.intensity = lit ? 38 : 0
+      lens.emissiveIntensity = lit ? 3 : 0
+      rear.emissiveIntensity = lit ? 1.2 : 0
+    },
     update(r, rawDt) {
       const roll = (r.speed * Math.min(rawDt, MAX_DT)) / WHEEL
       object.position.set(r.pos[0], object.position.y, r.pos[1])

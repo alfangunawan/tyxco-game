@@ -1,14 +1,20 @@
 import * as THREE from 'three'
 import { centerOf, publicName } from '../map/names.ts'
+import { PLACES } from '../map/places.ts'
 import type { MapData, P2 } from '../map/types.ts'
 import { closest, Collider } from '../player/collision.ts'
 import { Kit, sign } from './kit.ts'
 import { LANDMARKS } from './landmarks.ts'
 import { NOT_REFLECTED } from './plants.ts'
+import { bankRing } from './shapes.ts'
 
 const CAMPUS_CENTER: P2 = [-100, -170]
 const LAMP_REACH = 350
 const LAMP_GAP = 30
+/** Jarak antar lampu di tepi Danau Galau. */
+const SHORE_GAP = 17
+/** Tinggi bola lampu taman (m). */
+export const LAMP_HEIGHT = 3.33
 const NEAR_LAMP = 38, FAR_LAMP = 260
 
 export interface SignSpot { text: string; pos: P2; facing: number }
@@ -101,6 +107,11 @@ export function lampSpots(map: MapData): P2[] {
         return
       }
     })
+  }
+  const lake = map.water.find((w) => w.id === PLACES.danauGalau)
+  const shore = lake ? bankRing(lake.ring, 3) : []
+  for (const { pos } of walkLine([...shore, ...shore.slice(0, 1)], SHORE_GAP)) {
+    if (!solid.blocked(pos, 0.5) && !onRoad(pos, 0.4) && !spots.some((q) => Math.hypot(pos[0] - q[0], pos[1] - q[1]) < 12)) spots.push(pos)
   }
   return spots
 }

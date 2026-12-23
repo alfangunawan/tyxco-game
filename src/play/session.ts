@@ -44,6 +44,8 @@ export interface World {
   furnished(): boolean
   time(): TimeOfDay
   setTime(t: TimeOfDay, seconds?: number): Promise<void>
+  /** Menyiapkan shader untuk pemandangan sekarang; dipanggil selagi layar gelap. */
+  prepare(): Promise<void>
   preloadSky(t: TimeOfDay): void
   add(object: THREE.Object3D): void
   /** Menyembunyikan dunia luar selagi pemain di dalam ruangan. */

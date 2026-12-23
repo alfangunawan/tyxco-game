@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import * as barisan from '../games/barisan.ts'
 import { DOORS } from '../map/places.ts'
 import type { P2 } from '../map/types.ts'
@@ -6,6 +7,7 @@ import { RADIUS } from '../player/movement.ts'
 import { dismount } from '../player/riding.ts'
 import type { Effect } from '../story/status.ts'
 import { FRIENDS, type CastId } from '../story/story.ts'
+import type { TimeOfDay } from '../world/sky.ts'
 import type { createBarisan } from './barisan.ts'
 import type { Places, RoomId } from './places.ts'
 import type { Session } from './session.ts'
@@ -77,6 +79,17 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
       floor: () => g.here.floor.height(g.mover.pos),
       stuck: () => g.here.walls.blocked(g.mover.pos, RADIUS - 0.01),
       time: () => world.time(),
+      setTime: async (t: TimeOfDay) => { await world.setTime(t, 0); await world.prepare() },
+      /** Suasana yang benar-benar terlihat di dunia sekarang. */
+      weather: () => {
+        let lampu = 0, hujan = false, basah = false
+        world.view.scene.traverseVisible((o) => {
+          if (o.name === 'lampu-malam') lampu++
+          if (o.name === 'hujan') hujan = true
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.material.name === 'asphalt_02') basah = o.material.roughness < 0.5
+        })
+        return { waktu: world.time(), lampu, hujan, basah }
+      },
       /** Mengumpulkan enam orang di tepi danau, atau di kursi warung ke-`shop`. */
       gather: async (shop: number | null) => {
         await cast.load(FRIENDS)

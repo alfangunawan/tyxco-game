@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Building, P2 } from '../map/types.ts'
 import { Kit, sign } from './kit.ts'
+import type { LampSpot } from './night.ts'
 
 /*
  * Ciri dari tangkapan layar pemilik (acuan bentuk dan warna saja). Nama usaha asli tidak dipakai.
@@ -24,6 +25,8 @@ export interface Warung {
   /** Tinggi permukaan meja di depan kursi-kursi itu. */
   tableTop: number
   props: Prop[]
+  /** Lampu yang dinyalakan pada malam hari. */
+  lamps: LampSpot[]
   /** Tinggi lantai di titik ini; 0 di luar. */
   height(p: P2): number
   /** Tinggi plafon di titik ini; tak terhingga di luar ruangan. */
@@ -35,6 +38,7 @@ const hex = (c: number) => new THREE.Color(c)
 const YELLOW = hex(0xe3b32a), RED = hex(0xa8261f), BLACK = hex(0x1d1d1d), CREAM = hex(0xe6d9b8), GREEN = hex(0x2f6b45), WHITE = hex(0xeeece6)
 const WOOD = hex(0x7a5233), STEEL = hex(0x9da2a5), TABLE_GREEN = hex(0x3c8a58)
 const THICK = 0.16
+const TUBE = 0xfff0d6
 
 /** Kerangka lokal di atas sisi depan denah (dua titik paling selatan). */
 class Frame {
@@ -245,6 +249,7 @@ export function createTanjakan(building: Building, paint: WarungPaint = {}): War
   const inHall = (x: number, z: number) => Math.abs(x) <= half && z >= back && z <= hall
   return {
     group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats, tableTop: base + 0.76,
+    lamps: [[-3.7, -5.3, top - 0.25], [3, -5, top - 0.25], [0, -1.2, base + 2.35]].map(([x, z, height]) => ({ pos: frame.world(x, z), height, power: 7, color: TUBE })),
     doorway: frame.rect(-gate, gate, hall - THICK, hall), plot: frame.rect(-half - 0.3, half + 0.3, back - 0.3, rampLong + 0.2),
     door: frame.world(0, hall - THICK / 2), inside: frame.world(0, hall - 1.4),
     height(p) {
@@ -339,6 +344,7 @@ export function createWartegDanis(building: Building, paint: WarungPaint = {}): 
   const contains = (x: number, z: number) => Math.abs(x) <= half && z >= back && z <= 0
   return {
     group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], props, seats, tableTop: base + 0.815,
+    lamps: [[tx - 0.3, -2.6, top - 0.25], [0, 0.9, base + 2.2]].map(([x, z, height]) => ({ pos: frame.world(x, z), height, power: 6, color: TUBE })),
     doorway: frame.rect(door[0], door[1], -THICK, 0), plot: frame.rect(-half - 0.4, half + 0.4, back - 0.3, 1.6),
     door: frame.world(middle, -THICK / 2), inside: frame.world(middle, -2.4),
     height(p) { const [x, z] = frame.local(p); return Math.abs(x) <= half + 0.1 && z >= back && z <= 1.3 ? base : 0 },

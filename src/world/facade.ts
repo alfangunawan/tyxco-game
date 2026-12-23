@@ -1,5 +1,39 @@
 import * as THREE from 'three'
 
+/** 1 saat malam: jendela yang ada orangnya menyala. Dipakai bersama semua material. */
+export const NIGHT = { value: 0 }
+const LIT = 0.33
+const hash = (x: number, y: number) => { const s = Math.sin(x * 41.3 + y * 289.1) * 43758.5453; return s - Math.floor(s) }
+/** Nomor gedung yang bulat, supaya pilihannya tidak goyah oleh pembulatan di kartu grafis. */
+const house = (seed: number) => Math.floor(Math.abs(seed) * 256 + 0.5)
+/** Rumus yang sama dengan shader di bawah: menyala atau tidaknya sebuah jendela tetap untuk selamanya. */
+export const litWindow = (seed: number, column: number, floor: number): boolean => hash(column + house(seed), floor + house(seed) * 2 + 7) < LIT
+/** Cahaya dari dalam ruangan: `r` angka acak jendela itu, `up` 0 di ambang sampai 1 di atas. */
+const ROOM_LIGHT = `
+uniform float uNight;
+vec3 roomLight(float r, float up) {
+  vec3 tint = mix(vec3(1.0, 0.62, 0.3), vec3(0.85, 0.92, 1.0), step(0.6, fract(r * 91.7)));
+  return tint * (0.25 + 0.5 * fract(r * 37.3)) * mix(0.55, 1.0, up);
+}`
+
+/** Kaca gedung ikonik: tiap petak 3,2 x 3,5 m dianggap satu ruangan. */
+export function addRoomLights(material: THREE.MeshStandardMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = NIGHT
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = (modelMatrix * vec4(position, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vPane;${ROOM_LIGHT}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uNight > 0.0) {
+  vec3 room = floor(vPane / vec3(3.2, 3.5, 3.2));
+  float r = fract(sin(dot(room, vec3(41.3, 289.1, 113.7))) * 43758.5453);
+  totalEmissiveRadiance += roomLight(r, fract(vPane.y / 3.5)) * step(r, ${LIT}) * uNight;
+}`)
+  }
+}
+
 /**
  * Menambah jendela per lantai ke material dinding.
  * Atribut `wall`: x = jarak dari ujung dinding, y = panjang dinding, z = tinggi gedung (0 untuk atap).
@@ -7,6 +41,7 @@ import * as THREE from 'three'
  */
 export function addWindows(material: THREE.MeshStandardMaterial) {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = NIGHT
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 wall;\nattribute float seed;\nvarying vec3 vWall;\nvarying float vUp;\nvarying float vSeed;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = wall;\nvUp = position.y;\nvSeed = seed;')
@@ -17,6 +52,7 @@ varying float vUp;
 varying float vSeed;
 #define WALL_AVERAGE 0.35
 float gGlass = 0.0;
+vec3 gRoom = vec3(0.0);${ROOM_LIGHT}
 float boxMask(vec2 p, vec2 halfSize, vec2 aa) {
   vec2 d = smoothstep(halfSize + aa, halfSize - aa, abs(p));
   return d.x * d.y;
@@ -68,7 +104,10 @@ if (vWall.z > 0.5) {
   // Percikan tanah dan lumut di kaki dinding.
   diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, vUp));
   gGlass = glass;
+  float number = floor(abs(vSeed) * 256.0 + 0.5), who = hash21(id + vec2(number, number * 2.0 + 7.0));
+  gRoom = roomLight(who, clamp(p.y / win.y + 0.5, 0.0, 1.0)) * step(who, ${LIT}) * glass * uNight;
 }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gRoom;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, gGlass);')
       .replace('#include <normal_fragment_maps>', 'vec3 flatNormal = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatNormal, gGlass));')
   }

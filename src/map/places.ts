@@ -1,8 +1,8 @@
 import type { P2 } from './types.ts'
 
-/** Nomor bangunan OSM untuk tempat penting di cerita. */
+/** Nomor OSM bangunan dan danau untuk tempat penting di cerita. */
 export const PLACES = {
-  tult: 1257717375, rektorat: 197341486, conventionHall: 359378607, tanjakan: 409445351, wartegDanis: 405081607,
+  tult: 1257717375, rektorat: 197341486, conventionHall: 359378607, tanjakan: 409445351, wartegDanis: 405081607, danauGalau: 196663971,
 } as const
 
 /** Tempat berdiri di depan pintu: Asrama Putra Gedung 1 dan kanopi timur Tokong Nanas. */

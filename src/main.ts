@@ -15,19 +15,20 @@ import { load } from './story/save.ts'
 import { Hud } from './ui/hud.ts'
 import { StartScreen } from './ui/menu.ts'
 import { buildBuildings } from './world/buildings.ts'
-import { addVariation, addWindows } from './world/facade.ts'
+import { addVariation, addWindows, NIGHT } from './world/facade.ts'
 import { buildGround } from './world/ground.ts'
 import { createLake } from './world/lake.ts'
 import { LANDMARKS } from './world/landmarks.ts'
 import { createMotor } from './world/motor.ts'
+import { createNight } from './world/night.ts'
 import { buildPlants, NOT_REFLECTED, scatter, type Plants } from './world/plants.ts'
-import { buildingSigns, createLamps, createSigns, lampSpots } from './world/street.ts'
-import { createSukabirus } from './world/sukabirus.ts'
+import { createRain, wetness } from './world/rain.ts'
+import { buildingSigns, createLamps, createSigns, LAMP_HEIGHT, lampSpots } from './world/street.ts'
+import { createSukabirus, poleLamps } from './world/sukabirus.ts'
 import { createDishes } from './world/dishes.ts'
 import { createTanjakan, createWartegDanis } from './world/warung.ts'
-import { createSky, type TimeOfDay } from './world/sky.ts'
+import { createSky, isTime, type TimeOfDay } from './world/sky.ts'
 
-const DANAU_GALAU = 196663971
 /** Pusat kampus [x, z], tempat pohon paling rapat. */
 const CAMPUS_CENTER: P2 = [-100, -170]
 const params = new URLSearchParams(location.search)
@@ -76,13 +77,9 @@ async function start() {
   }
 
   let plants: Plants | null = null
-  const lakes = map.water.map((w) => createLake(w, w.id === DANAU_GALAU ? settings.reflection : 0, concrete, (on) => plants?.simplify(on)))
-  let time: TimeOfDay = 'siang'
-  const setTime = async (t: TimeOfDay, seconds?: number) => {
-    await sky.set(t, seconds, () => lakes.forEach((lake) => lake.setSun(t)))
-    time = t
-  }
-  await setTime(params.get('waktu') === 'sore' ? 'sore' : 'siang', 0)
+  const lakes = map.water.map((w) => createLake(w, w.id === PLACES.danauGalau ? settings.reflection : 0, concrete, (on) => plants?.simplify(on)))
+  const wanted = params.get('waktu'), first: TimeOfDay = isTime(wanted) ? wanted : 'siang'
+  void sky.preload(first)
 
   // Tekstur warung baru dipasang saat didekati; sebelum itu cat polos.
   const plaster = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
@@ -151,14 +148,29 @@ async function start() {
   camera.position.set(x, up, z)
   camera.rotation.set(0, THREE.MathUtils.degToRad(Number(params.get('arah') ?? 0)), 0)
 
+  const night = createNight([...lampsAt.map((pos) => ({ pos, height: LAMP_HEIGHT, power: 24 })), ...poleLamps(map), ...shops.flatMap((s) => s.lamps)])
+  const rain = createRain(), wetRoad = wetness([asphalt, paving]), wetGrass = wetness([grass], 0.7, 1), motor = createMotor()
+  outdoors.add(night.group, rain.object)
+  let time = first
+  const setTime = (t: TimeOfDay, seconds?: number) => sky.set(t, seconds, () => {
+    time = t
+    NIGHT.value = t === 'malam' ? 1 : 0
+    lakes.forEach((lake) => lake.setSun(t))
+    night.set(t === 'malam')
+    rain.set(t === 'hujan')
+    wetRoad(t === 'hujan')
+    wetGrass(t === 'hujan')
+    motor.headlight(t === 'malam', false)
+  })
+  await setTime(first, 0)
+
   const obstacles = [
     ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)),
   ]
-  const motor = createMotor()
   const play = startScreen && await createPlay({
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
     free: (p, radius) => collider.nearestFree(p, radius), furnished: () => street.furnished,
-    time: () => time, setTime, preloadSky: (t) => void sky.preload(t), add: (o) => addToWorld(o, scene),
+    time: () => time, setTime, prepare: () => view.prepare(), preloadSky: (t) => void sky.preload(t), add: (o) => addToWorld(o, scene),
     snapshot() {
       // Gambar harus dibaca di tugas yang sama dengan saat digambar.
       view.render(0)
@@ -204,7 +216,7 @@ async function start() {
     for (const o of [player.object, motor.object, dishes, ...line.map((c) => c.object), ...six.map((c) => c.object)]) addToWorld(o)
     return { player, line, six, dishes }
   }
-  let settled = false
+  let settled = false, changing = false
   let bench = params.has('bench') ? new Bench(params.get('bench')) : null
   if (bench) view.autoScale = false
 
@@ -212,7 +224,11 @@ async function start() {
   view.renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, now - last) / 1000
     last = now
-    if (settled && bench?.update(camera, dt)) bench = null
+    if (bench && bench.time !== time && !changing) {
+      changing = true
+      void setTime(bench.time, 0).then(() => view.prepare()).then(() => { changing = false })
+    }
+    if (settled && !changing && bench?.update(camera, dt)) bench = null
     if (models) {
       const here = bench?.spot, eating = here === 'warteg-berenam', marching = here === 'barisan'
       models.dishes.visible = eating
@@ -233,11 +249,16 @@ async function start() {
         c.update(dt, 2.2)
       })
       motor.update({ pos: at(4.5, 1), heading: Math.PI * 0.6, speed: 0, lean: 0, steer: 0 }, dt)
+      motor.headlight(time === 'malam', true)
     }
     play?.update(dt)
     plants?.update(camera.position)
     lamps.update(camera.position)
     street.update(camera.position)
+    if (outdoors.visible) {
+      night.update(camera.position, dt)
+      rain.update(camera, dt, view.renderer, scene)
+    }
     lakes.forEach((lake) => lake.update(dt))
     view.render(dt)
     if (document.body.dataset.ready !== '1') {

@@ -17,6 +17,8 @@ export interface View {
   /** Wajib dipanggil untuk setiap material yang menerima bayangan. */
   register(material: THREE.Material): void
   render(dt: number): void
+  /** Menyiapkan shader semua benda untuk lampu yang ada sekarang, supaya tidak tersendat saat layar terang. */
+  prepare(): Promise<void>
 }
 
 const SHADOW_DISTANCE = 250
@@ -40,6 +42,8 @@ export function createView(canvas: HTMLCanvasElement, settings: QualitySettings)
     const ao = new N8AOPass(scene, camera, 1, 1)
     ao.setQualityMode('Performance')
     Object.assign(ao.configuration, { aoRadius: 2, distanceFalloff: 1, intensity: 2.5, halfRes: true, gammaCorrection: false })
+    // Benda transparan tidak digambar dua kali lagi demi bayangan sela: mahal, dan pendar lampu jadi kotak.
+    Object.assign(ao, { autoDetectTransparency: false })
     composer.addPass(ao)
   } else {
     composer.addPass(new RenderPass(scene, camera))
@@ -63,6 +67,8 @@ export function createView(canvas: HTMLCanvasElement, settings: QualitySettings)
   window.addEventListener('resize', resize)
 
   let elapsed = 0, frames = 0
+  /** Sasaran gambar sejenis milik efek layar; shader untuk layar langsung berbeda. */
+  const offscreen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
   const view: View = {
     renderer, scene, camera, csm, autoScale: true,
     register(material) {
@@ -84,6 +90,12 @@ export function createView(canvas: HTMLCanvasElement, settings: QualitySettings)
       camera.updateMatrixWorld()
       csm.update()
       composer.render(dt)
+    },
+    async prepare() {
+      renderer.setRenderTarget(offscreen)
+      const compiled = renderer.compileAsync(scene, camera)
+      renderer.setRenderTarget(null)
+      await compiled
     },
   }
   return view

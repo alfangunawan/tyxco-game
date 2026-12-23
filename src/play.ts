@@ -98,7 +98,7 @@ export async function createPlay(world: World): Promise<Play> {
     motor.object.position.y = ground.height(g.bike.pos)
   }
   const settleIn = () => { bringMotor(); stage(true) }
-  const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); settleIn() })
+  const travel = (work: () => Promise<void> | void) => change(g, async () => { if (g.riding) getOff(); await work(); settleIn(); await world.prepare() })
   const enter = (id: RoomId) => travel(() => places.arrive(id))
 
   // --- Percakapan ---
@@ -209,6 +209,7 @@ export async function createPlay(world: World): Promise<Play> {
         if (mission) { await setTime(mission.time, 0); await places.arrive(mission.at) }
         else if (g.room) await places.arrive('danau')
         settleIn()
+        await world.prepare()
       })()))
     lock()
     await begin()
@@ -396,6 +397,7 @@ export async function createPlay(world: World): Promise<Play> {
     if (g.active?.running && !paused(g) && !g.talk) g.active.update(dt)
     for (const game of everyGame) if (!game.running) game.linger?.(dt)
     motor.object.visible = !g.room && unlocked()
+    motor.headlight(world.time() === 'malam', g.riding)
     if (!g.riding) showPlayer(dt)
     staging.catchUp()
     const { shot, seat, room, playing } = g

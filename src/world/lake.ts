@@ -63,7 +63,8 @@ export function createLake(w: Water, reflection: number, bankMaterial: THREE.Mat
     const reflect = water.onBeforeRender
     water.onBeforeRender = (...args) => {
       const { x, z } = args[2].position
-      if (!reflects(ring, x, z)) return
+      // Kamera dari atas hanya mengukur tinggi atap untuk hujan.
+      if (args[2] instanceof THREE.OrthographicCamera || !reflects(ring, x, z)) return
       simplify?.(true)
       reflect.apply(water, args)
       simplify?.(false)
@@ -94,7 +95,10 @@ export function createLake(w: Water, reflection: number, bankMaterial: THREE.Mat
       if (!water) return
       const sun = sunFor(t), u = water.material.uniforms
       u.sunDirection.value.copy(sun.direction).negate()
-      u.sunColor.value.set(sun.color)
+      // Warna air sendiri tidak ikut lampu, jadi diredupkan bersama mataharinya.
+      const bright = Math.min(1, sun.intensity / 5)
+      u.sunColor.value.set(sun.color).multiplyScalar(bright)
+      u.waterColor.value.set(WATER_COLOR).multiplyScalar(bright)
     },
   }
 }

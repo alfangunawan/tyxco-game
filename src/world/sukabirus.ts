@@ -5,8 +5,10 @@ import { centerOf } from '../map/names.ts'
 import { PLACES } from '../map/places.ts'
 import type { MapData, P2 } from '../map/types.ts'
 import { Collider } from '../player/collision.ts'
+import { nearestRoadPoint } from '../player/movement.ts'
 import { Kit, sign } from './kit.ts'
 import { createMotor } from './motor.ts'
+import type { LampSpot } from './night.ts'
 import { groundOf, walkLine } from './street.ts'
 import type { PropKind, Warung, WarungPaint } from './warung.ts'
 
@@ -45,7 +47,16 @@ export function powerLines(map: MapData): { poles: P2[]; spans: [number, number]
   return { poles, spans }
 }
 
-function createLines({ poles, spans }: ReturnType<typeof powerLines>, paint?: THREE.Material): THREE.Group {
+const ARM = 1.2, ARM_HEIGHT = 6.2
+/** Lampu jalan di ujung lengan tiap tiang listrik, menjorok ke arah jalan. */
+export function poleLamps(map: MapData): LampSpot[] {
+  return powerLines(map).poles.map((p) => {
+    const [x, z] = nearestRoadPoint(p, map.roads), d = Math.hypot(x - p[0], z - p[1]) || 1
+    return { pos: [p[0] + ((x - p[0]) / d) * ARM, p[1] + ((z - p[1]) / d) * ARM], height: ARM_HEIGHT, power: 55, color: 0xffd9a8 }
+  })
+}
+
+function createLines({ poles, spans }: ReturnType<typeof powerLines>, lamps: LampSpot[], paint?: THREE.Material): THREE.Group {
   const kit = new Kit(paint), concrete = new THREE.Color(0xa09c94), iron = new THREE.Color(0x4a4d50)
   const facing = poles.map((_, i) => {
     const span = spans.find((s) => s.includes(i))
@@ -55,6 +66,9 @@ function createLines({ poles, spans }: ReturnType<typeof powerLines>, paint?: TH
     kit.painted(kit.tube(x, z, 0.17, 0, POLE_HEIGHT, {}, 0.11), concrete)
     kit.painted(kit.disc(x, z, 0, 0.11, POLE_HEIGHT), concrete)
     for (const y of [POLE_HEIGHT - 0.5, POLE_HEIGHT - 1.2]) kit.painted(kit.block(x, y, z, 1.5, 0.09, 0.09, facing[i]), iron)
+    const [lx, lz] = lamps[i].pos, turn = Math.atan2(lx - x, lz - z)
+    kit.painted(kit.bar(new THREE.Vector3(x, ARM_HEIGHT - 0.35, z), new THREE.Vector3(lx, ARM_HEIGHT + 0.1, lz), 0.025, 8), iron)
+    kit.painted(kit.block(lx, ARM_HEIGHT + 0.09, lz, 0.17, 0.09, 0.5, turn), iron)
     if (i % 3 === 0) {
       kit.painted(kit.block(x, 3.4, z + 0.24, 0.42, 0.6, 0.24), iron)
       kit.painted(new THREE.TorusGeometry(0.28, 0.035, 8, 28).rotateY(facing[i]).translate(x + 0.2, 5.3, z), new THREE.Color(0x161616))
@@ -191,7 +205,7 @@ export function createSukabirus(map: MapData, warungs: Warung[], paint: Required
     }
   }
   const bikes = createParked(parked)
-  group.add(createLines(lines, stone), bikes.group, createKelontong(map, paint.wall, paint.tin))
+  group.add(createLines(lines, poleLamps(map), stone), bikes.group, createKelontong(map, paint.wall, paint.tin))
 
   let asked = false, furnished = false
   const furnish = async () => {

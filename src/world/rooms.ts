@@ -4,6 +4,7 @@ import { loadModel } from '../core/assets.ts'
 import type { P2 } from '../map/types.ts'
 import type { Mover } from '../player/movement.ts'
 import { Kit, sign, surface } from './kit.ts'
+import type { TimeOfDay } from './sky.ts'
 
 /*
  * Ruang dalam berdiri sendiri di sekitar titik (0, 0); dunia luar disembunyikan selagi pemain di dalam.
@@ -27,6 +28,8 @@ export interface Interior {
   items: Record<string, THREE.Object3D>
   furniture: { kind: FurnitureKind; x: number; z: number; turn: number }[]
   height: number
+  /** Kaca jendela, terangnya mengikuti langit di luar. */
+  panes: THREE.Mesh[]
 }
 /** Material bersama; tanpa itu dipakai cat polos. Semuanya kecuali lantai memakai warna titik. */
 export interface RoomPaint { wall?: THREE.Material; floor?: THREE.Material; wood?: THREE.Material; cloth?: THREE.Material }
@@ -40,6 +43,7 @@ class Builder {
   readonly group = new THREE.Group()
   readonly walls: P2[][] = []
   readonly low: P2[][] = []
+  readonly panes: THREE.Mesh[] = []
   readonly plaster: Kit
   readonly wood: Kit
   readonly cloth: Kit
@@ -115,6 +119,7 @@ class Builder {
     pane.rotation.y = -Math.PI / 2
     pane.position.set(x + 0.02, (y0 + y1) / 2, (z0 + z1) / 2)
     this.group.add(pane)
+    this.panes.push(pane)
   }
 
   door(x: number, color: THREE.Color) {
@@ -304,7 +309,7 @@ export function createDormRoom(paint: RoomPaint): Interior {
 
   b.finish()
   return {
-    group: b.group, walls: b.walls, height, items: { kartu: tag }, seats: [],
+    group: b.group, walls: b.walls, panes: b.panes, height, items: { kartu: tag }, seats: [],
     solids: [...b.walls, ...b.low, rect(0.88, 1.5, -1.55, -0.95)],
     spawn: { pos: [-0.2, -1.6], heading: 0, speed: 0 }, door: [-0.65, 2.45],
     spots: { ranjang: { pos: [-0.8, 0.2], heading: -Math.PI / 2 }, meja: { pos: [1, 0.1], heading: Math.PI / 2 }, tengah: { pos: [0.2, 1.4], heading: Math.PI } },
@@ -379,10 +384,16 @@ export function createLab(paint: RoomPaint): Interior {
 
   b.finish()
   return {
-    group: b.group, walls: b.walls, solids: [...b.walls, ...b.low], height, items: {}, seats, furniture,
+    group: b.group, walls: b.walls, panes: b.panes, solids: [...b.walls, ...b.low], height, items: {}, seats, furniture,
     spawn: { pos: [3.85, 4.7], heading: Math.PI, speed: 0 }, door: [3.85, 4.95],
     spots: { samping: { pos: [1.02, ROWS[2] - 0.05], heading: 0.95 }, depan: { pos: [0, -4.2], heading: 0 } },
   }
+}
+
+const PANE: Record<TimeOfDay, [number, number]> = { siang: [0xe8f1fb, 1.7], sore: [0xffc48a, 1.3], malam: [0x1a2740, 0.25], hujan: [0xc3ccd4, 0.9] }
+/** Menyesuaikan jendela ruangan dengan suasana di luar. */
+export function daylight(room: Interior, t: TimeOfDay) {
+  for (const pane of room.panes) (pane.material as THREE.MeshBasicMaterial).color.set(PANE[t][0]).multiplyScalar(PANE[t][1])
 }
 
 function plain(kind: FurnitureKind): THREE.Object3D {

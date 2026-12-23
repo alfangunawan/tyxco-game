@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { P2 } from '../map/types.ts'
+import { addRoomLights } from './facade.ts'
 import { band, oriented } from './shapes.ts'
 import earcut from 'earcut'
 
@@ -11,7 +12,11 @@ const glasses = new Map<number, THREE.Material>()
 /** Satu material kaca per warna, dipakai bersama semua gedung. */
 function glassMaterial(color: number): THREE.Material {
   const metalness = color === DARK_GLASS ? 0.35 : 0.75
-  if (!glasses.has(color)) glasses.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.09, metalness }))
+  if (!glasses.has(color)) {
+    const glass = new THREE.MeshStandardMaterial({ color, roughness: 0.09, metalness })
+    addRoomLights(glass)
+    glasses.set(color, glass)
+  }
   return glasses.get(color)!
 }
 
