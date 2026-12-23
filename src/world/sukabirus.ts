@@ -257,7 +257,7 @@ async function dress(material: THREE.Material, name: string, meters: number, col
   target.needsUpdate = true
 }
 
-function plainFurniture(kind: PropKind): THREE.Object3D {
+export function plainFurniture(kind: PropKind): THREE.Object3D {
   const kit = new Kit(), wood = new THREE.Color(0x7a5233)
   if (kind === 'bangku') {
     kit.painted(kit.block(0, 0.44, 0, 1.16, 0.04, 0.36), wood)

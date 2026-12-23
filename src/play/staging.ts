@@ -105,6 +105,8 @@ export function createStaging(g: Session, places: Places) {
     follow.yaw = heading + Math.PI - 0.6
     follow.pitch = g.seat ? 0.3 : 0.1
     follow.reach = g.seat ? 2.6 : 3
+    // Di bangku danau kamera rendah dari samping, supaya bulan, lampu, dan pantulannya ikut terlihat.
+    if (g.seatAt === 'bangku') { follow.yaw = heading + Math.PI - 1.05; follow.pitch = 0.02; follow.reach = 2.3 }
   }
   /** Duduk bila tempatnya punya kursi, lalu kamera menyorot semuanya. */
   const join = (at: PlaceId) => {

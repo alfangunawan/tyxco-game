@@ -12,6 +12,9 @@ export const DOORS: Record<'kamar' | 'kelas' | 'kos' | 'sidang', P2> = { kamar: 
 /** Titik kumpul di luar ruangan. */
 export const SPOTS: Record<'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp', P2> = { sc: [-200, 262], tult: [-308, -636], kanopi: [-115.4, -229.5], rektorat: [-41.4, -114], btp: [-61.5, -495] }
 
+/** Bangku di tepi timur-selatan Danau Galau, menghadap air dan lampu di seberangnya. */
+export const BANGKU: { pos: P2; heading: number } = { pos: [48.6, -203.5], heading: 1.97 }
+
 /** Batas gerak pemain, sedikit di dalam tepi tanah. */
 export const WORLD = { minX: -960, maxX: 960, minZ: -1070, maxZ: 1070 }
 

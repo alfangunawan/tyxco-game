@@ -20,7 +20,7 @@ interface Parts {
   places: Places
   staging: Staging
   barisan: ReturnType<typeof createBarisan>
-  praktikum: ReturnType<typeof createSusun>
+  susun: Record<string, ReturnType<typeof createSusun>>
   antar: Record<string, ReturnType<typeof createAntar>>
   kuis: Record<string, ReturnType<typeof createKuis>>
   update(dt: number): void
@@ -28,7 +28,7 @@ interface Parts {
 }
 
 /** Jalan pintas untuk tes dan foto, hanya di mode dev. */
-export function exposeForTests(g: Session, { places, staging, barisan: line, praktikum, antar, kuis, update, enter }: Parts) {
+export function exposeForTests(g: Session, { places, staging, barisan: line, susun, antar, kuis, update, enter }: Parts) {
   const antaran = () => Object.values(antar).find((a) => a.state)
   const { world, outside, cast, follow } = g, { put, free, placeAt, shopOf } = places, { shops, ground } = world
   Object.assign(window, {
@@ -89,7 +89,7 @@ export function exposeForTests(g: Session, { places, staging, barisan: line, pra
         g.mover = { ...g.mover, pos: g.riding ? g.bike.pos : free(at), speed: 0 }
       },
       kuis: () => Object.values(kuis).find((k) => k.state)?.state ?? null,
-      lab: () => praktikum.state && { ...praktikum.state },
+      lab: () => Object.values(susun).find((s) => s.state)?.state ?? null,
       inside: (i: number) => put([...shops[i].inside], 0),
       sit: (i: number) => { g.seat = g.here.room!.seats[i] },
       floor: () => g.here.floor.height(g.mover.pos),

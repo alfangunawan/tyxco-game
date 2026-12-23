@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { browserStorage, storageLasts } from './core/storage.ts'
-import { DOORS } from './map/places.ts'
+import { BANGKU, DOORS } from './map/places.ts'
 import { createRouter, routeLength } from './map/route.ts'
 import type { P2 } from './map/types.ts'
 import { FollowCamera } from './player/camera.ts'
@@ -17,7 +17,7 @@ import type { GameContext, MiniGame, TalkOptions } from './play/minigame.ts'
 import { ARRIVED, createPlaces, DOOR_HINT, START, type RoomId } from './play/places.ts'
 import { change, distance, hold, idle, mode, paused, type Area, type Session, type World } from './play/session.ts'
 import { createStaging } from './play/staging.ts'
-import { createSusun } from './play/susun.ts'
+import { createSusun, PRAKTIKUM, SKRIPSI } from './play/susun.ts'
 import { exposeForTests } from './play/testing.ts'
 import { CHAPTERS } from './story/chapters.ts'
 import { Dialogue, type Script } from './story/dialogue.ts'
@@ -38,12 +38,17 @@ const WAVE_DISTANCE = 14
 const METERS_PER_ENERGY = 50
 /** Jeda antara dua obrolan di meja yang sama (ms). */
 const PAUSE = 900
-/** Arah hadap di potret supaya gedungnya di belakang; bawaannya selatan. */
-/** Kamera potret, dalam meter: geser barisan, jarak kamera, geser kamera, titik pandang, dan tingginya. */
-const FRONT = { shift: 0, back: 3.3, from: 0.3, aim: 0, up: 1.5 }
+/** Kamera potret, dalam meter: geser barisan, jarak kamera, geser kamera, titik pandang, tinggi pandang, tinggi kamera, dan jarak barisan dari titiknya. */
+const FRONT = { shift: 0, back: 3.3, from: 0.3, aim: 0, up: 1.2, eye: 1.5, ahead: 0 }
+/** Di depan pintu warung, dengan papan namanya. */
+const SHOP = { ...FRONT, up: 1.5, ahead: 1.6 }
 /** Papan nama Tanjakan ada di kiri atas pintu, jadi kameranya mundur dan menoleh ke sana. */
-const BOARD = { shift: 0.3, back: 4.6, from: 1.6, aim: -1, up: 1.95 }
-const FACING: Partial<Record<PlaceId, number>> = { sc: -Math.PI / 2, nanas: Math.PI / 2 }
+const BOARD = { ...SHOP, shift: 0.3, back: 4.6, from: 1.6, aim: -1, up: 1.95 }
+/** Di depan bangku danau; kamera agak tinggi supaya airnya terlihat di antara mereka. */
+const SHORE = { ...FRONT, back: 3.4, eye: 1.9, ahead: 1 }
+const FRAMES: Partial<Record<PlaceId, typeof FRONT>> = { warteg: SHOP, tanjakan: BOARD, bangku: SHORE }
+/** Arah hadap di potret supaya latarnya di belakang; bawaannya selatan. */
+const FACING: Partial<Record<PlaceId, number>> = { sc: -Math.PI / 2, nanas: Math.PI / 2, bangku: BANGKU.heading + Math.PI }
 const STILL = { x: 0, z: 0, run: false }
 
 export interface Play {
@@ -178,8 +183,8 @@ export async function createPlay(world: World): Promise<Play> {
       next(effect)
     },
   }
-  const barisan = createBarisan(context), praktikum = createSusun(context), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), berkas = createAntar(context, BERKAS)
-  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas }
+  const barisan = createBarisan(context), praktikum = createSusun(context, PRAKTIKUM), argumen = createSusun(context, SKRIPSI), angkut = createAntar(context, ANGKUT), kelas = createAntar(context, KELAS), presentasi = createKuis(context, LOMBA), berkas = createAntar(context, BERKAS)
+  const games: Record<GameId, MiniGame> = { barisan, praktikum, angkut, kelas, presentasi, berkas, argumen }
   const everyGame = Object.values(games)
   const stopGames = () => { for (const game of everyGame) game.stop() }
 
@@ -240,14 +245,14 @@ export async function createPlay(world: World): Promise<Play> {
       if (time !== world.time()) await setTime(time, 0)
       if (g.room !== roomOf(place)) await places.arrive(place)
       const facing = shop ? Math.atan2(shop.door[0] - shop.inside[0], shop.door[1] - shop.inside[1]) : FACING[place] ?? 0
-      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), ahead = shop ? 1.6 : 0, { shift, back, from, aim, up } = place === 'tanjakan' ? BOARD : FRONT
+      const [fx, fz] = [Math.sin(facing), Math.cos(facing)], [cx, cz] = placeAt(place), { shift, back, from, aim, up, eye: tall, ahead } = FRAMES[place] ?? FRONT
       /** Titik `side` meter ke kanan dan `out` meter ke arah kamera. */
       const at = (side: number, out: number): P2 => [cx + fz * (side + shift) + fx * (out + ahead), cz - fx * (side + shift) + fz * (out + ahead)]
       line.forEach((id, i) => { const p = at((i < 3 ? i - 3 : i - 2) * 0.68, (i % 2) * 0.12); cast.place(id, p, facing, 'berdiri', ground.height(p)) })
       put(at(0, 0), facing)
       cast.mood = new Map([['danis', 'laugh'], ['ario', 'laugh']])
       const eye = at(from, back), look = at(aim, 0)
-      g.shot = { eye: new THREE.Vector3(eye[0], 1.5, eye[1]), look: new THREE.Vector3(look[0], shop ? up : 1.2, look[1]) }
+      g.shot = { eye: new THREE.Vector3(eye[0], tall, eye[1]), look: new THREE.Vector3(look[0], up, look[1]) }
     })
     await new Promise((done) => setTimeout(done, 900))
     const jpeg = world.snapshot(), { semester } = g.story.chapter!
@@ -444,6 +449,6 @@ export async function createPlay(world: World): Promise<Play> {
     eye.set(at[0], g.here.floor.height(at) - (seat && g.focus ? (g.here.room?.lounge ? 1.05 : 0.5) : 0), at[1])
     if (shot) { camera.position.copy(shot.eye); camera.lookAt(shot.look) } else follow.update(eye, dt, g.here.view, g.here.floor)
   }
-  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, praktikum, antar: { angkut, kelas, berkas }, kuis: { presentasi }, update, enter })
+  if (import.meta.env.DEV) exposeForTests(g, { places, staging, barisan, susun: { praktikum, argumen }, antar: { angkut, kelas, berkas }, kuis: { presentasi }, update, enter })
   return { update, async loadRest() { await Promise.all([player.loadRest(), cast.loadRest()]) } }
 }

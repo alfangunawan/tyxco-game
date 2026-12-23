@@ -4,7 +4,7 @@ import { Bench, BENCH_SPOTS } from './bench.ts'
 import { savedQuality, settingsFor } from './core/quality.ts'
 import { loadModel, loadPbr } from './core/assets.ts'
 import { createView } from './core/renderer.ts'
-import { PLACES } from './map/places.ts'
+import { BANGKU, PLACES } from './map/places.ts'
 import type { MapData, P2 } from './map/types.ts'
 import { crowd, loadCharacter } from './player/character.ts'
 import { Collider } from './player/collision.ts'
@@ -25,6 +25,7 @@ import { createNight } from './world/night.ts'
 import { buildPlants, NOT_REFLECTED, scatter, type Plants } from './world/plants.ts'
 import { createRain, wetness } from './world/rain.ts'
 import { buildingSigns, createLamps, createSigns, LAMP_HEIGHT, lampSpots } from './world/street.ts'
+import { createBangku } from './world/bangku.ts'
 import { createSukabirus, poleLamps } from './world/sukabirus.ts'
 import { createDishes } from './world/dishes.ts'
 import { createTanjakan, createWartegDanis } from './world/warung.ts'
@@ -107,7 +108,7 @@ async function start() {
   const post = ([px, pz]: P2, r: number): P2[] => [[px - r, pz - r], [px + r, pz - r], [px + r, pz + r], [px - r, pz + r]]
   const signs = buildingSigns(map), lampsAt = lampSpots(map)
   const furniture = new Collider([...signs.map((s) => post(s.pos, 0.15)), ...lampsAt.map((p) => post(p, 0.12))])
-  const meeting = (p: P2) => Math.hypot(p[0] - START[0], p[1] - START[1]) < 8
+  const meeting = (p: P2) => [START, BANGKU.pos].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 8)
   const treeBlocked = (p: P2) => meeting(p) || collider.blocked(p, 3.2) || onRoad(p, 0.9) || furniture.blocked(p, 3)
   const [cx, cz] = CAMPUS_CENTER, area = (r: number): P2[] => [[cx - r, cz - r], [cx + r, cz - r], [cx + r, cz + r], [cx - r, cz + r]]
   const trees = [...scatter(area(330), 900, treeBlocked, 5), ...scatter(area(900), 900, treeBlocked, 6)]
@@ -141,6 +142,8 @@ async function start() {
     parent.add(object)
   }
   world.forEach((o) => addToWorld(o))
+  const bangku = createBangku(BANGKU, addToWorld)
+  addToWorld(bangku.group)
   const street = createSukabirus(map, shops, paint, plaster, addToWorld)
   addToWorld(street.group)
 
@@ -166,7 +169,7 @@ async function start() {
   await setTime(first, 0)
 
   const obstacles = [
-    ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), ...lampsAt.map((p) => post(p, 0.12)),
+    ...solids, ...shops.flatMap((s) => s.solids), ...street.solids, ...trees.map((t) => post(t, 0.3)), ...signs.map((s) => post(s.pos, 0.3)), bangku.solid, ...lampsAt.map((p) => post(p, 0.12)),
   ]
   const play = startScreen && await createPlay({
     map, view, canvas, ui, hud, startScreen, quality, motor, shops, ground, obstacles, water: { rings: waters, bridges: map.roads }, buildings,
@@ -197,6 +200,7 @@ async function start() {
   // Tidak dibutuhkan di detik pertama, jadi tidak menahan tombol Mulai.
   const loadLater = async () => {
     void play?.loadRest()
+    void bangku.load()
     const model = await loadModel('perabot/lampu/model.gltf')
     if (!model) return
     lamps.detail(model)

@@ -3,9 +3,9 @@ import { check, type Condition, type Script } from './dialogue.ts'
 import type { Save } from './save.ts'
 import { apply, type Effect, type Status } from './status.ts'
 
-export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang'
+export type PlaceId = 'kamar' | 'asrama' | 'danau' | 'nanas' | 'kelas' | 'warteg' | 'tanjakan' | 'kos' | 'sc' | 'tult' | 'kanopi' | 'rektorat' | 'btp' | 'sidang' | 'bangku'
 export type CastId = 'ario' | 'danis' | 'zharif' | 'alifio' | 'fadhlan' | 'ratna' | 'hendra' | 'surya'
-export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas'
+export type GameId = 'barisan' | 'praktikum' | 'angkut' | 'kelas' | 'presentasi' | 'berkas' | 'argumen'
 export const LECTURERS: CastId[] = ['ratna', 'hendra', 'surya']
 /** Circle pemain. */
 export const FRIENDS: CastId[] = ['ario', 'danis', 'zharif', 'alifio', 'fadhlan']

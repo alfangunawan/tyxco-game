@@ -1,6 +1,6 @@
 import { hasilAngkut, hasilBerkas, hasilKelas, mulai } from '../src/games/antar.ts'
 import { hasilPresentasi } from '../src/games/kuis.ts'
-import { hasil } from '../src/games/praktikum.ts'
+import { hasilArgumen, hasilPraktikum } from '../src/games/susun.ts'
 import { Dialogue, type Script } from '../src/story/dialogue.ts'
 import { fresh, type Save } from '../src/story/save.ts'
 import { Story, type Chapter, type GameId } from '../src/story/story.ts'
@@ -34,7 +34,16 @@ const GAMES: Record<GameId, (story: Story, pick: Pick) => Effect> = {
     for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
     return { nilai }
   },
-  praktikum(story, pick) { const { nilai, kata } = hasil(pick(4)); story.remember('praktikum', kata); return { nilai } },
+  praktikum(story, pick) {
+    const { nilai, ingat } = hasilPraktikum(pick(4))
+    for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
+    return { nilai }
+  },
+  argumen(story, pick) {
+    const { nilai, ingat } = hasilArgumen(pick(4))
+    for (const [key, value] of Object.entries(ingat)) story.remember(key, value)
+    return { nilai }
+  },
 }
 
 /** Memainkan satu bab dari simpanan itu dengan setiap kombinasi pilihan dan hasil mini-game. */

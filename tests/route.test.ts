@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRouter, routeLength } from '../src/map/route.ts'
 import type { MapData, P2 } from '../src/map/types.ts'
-import { DOORS, SPOTS } from '../src/map/places.ts'
+import { BANGKU, DOORS, SPOTS } from '../src/map/places.ts'
 import { RUN_SPEED } from '../src/player/movement.ts'
 import { Collider } from '../src/player/collision.ts'
 
@@ -49,4 +49,11 @@ test('setiap pasang tempat cerita terhubung, dan pulang sama jauhnya dengan perg
     expect(there, `${from}-${to}`).toBeGreaterThanOrEqual(direct)
     expect(there, `${from}-${to}`).toBeLessThan(direct * 2.5 + 120)
   }
+})
+test('bangku danau berdiri di darat, bebas dari jalan setapak, dan menghadap air di dekatnya', () => {
+  const { pos: [x, z], heading } = BANGKU, lake = new Collider(map.water.map((w) => w.ring)), ahead = (d: number): P2 => [x + Math.sin(heading) * d, z + Math.cos(heading) * d]
+  expect(walls.blocked([x, z], 1)).toBe(false)
+  expect(lake.blocked(ahead(6), 0.1)).toBe(true)
+  expect(lake.blocked(ahead(30), 0.1)).toBe(true)
+  for (const r of map.roads) for (const p of r.line) expect(Math.hypot(p[0] - x, p[1] - z)).toBeGreaterThan(1.7)
 })

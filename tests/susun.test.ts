@@ -1,7 +1,9 @@
-import { batal, detik, hasil, mulai, periksa, pilih, SOAL, WAKTU, type Praktikum } from '../src/games/praktikum.ts'
+import { batal, detik, hasilArgumen, hasilPraktikum as hasil, mulai as mulaiSusun, periksa, pilih, type Susun } from '../src/games/susun.ts'
+import { ARGUMEN, SOAL } from '../src/story/soal.ts'
 
-const susun = (p: Praktikum, urutan: number[]) => urutan.reduce(pilih, p)
-const benar = (p: Praktikum) => periksa(susun(p, SOAL[p.soal].urutan[0]))
+const WAKTU = 150, mulai = () => mulaiSusun(SOAL, WAKTU)
+const susun = (p: Susun, urutan: number[]) => urutan.reduce(pilih, p)
+const benar = (p: Susun) => periksa(susun(p, SOAL[p.soal].urutan[0]))
 
 test('setiap urutan yang dianggap benar memakai semua potongan sekali', () => {
   expect(SOAL).toHaveLength(3)
@@ -46,5 +48,36 @@ test('waktu habis menyelesaikan praktikum dengan jumlah benar apa adanya', () =>
   expect(pilih(end, 0)).toEqual(end)
 })
 test('nilai mengikuti jumlah soal yang benar', () => {
-  expect([0, 1, 3].map(hasil)).toEqual([{ nilai: 0, kata: 'nol' }, { nilai: 0.25, kata: 'sebagian' }, { nilai: 0.75, kata: 'semua' }])
+  expect([0, 1, 3].map(hasil)).toEqual([{ nilai: 0, ingat: { praktikum: 'nol' } }, { nilai: 0.25, ingat: { praktikum: 'sebagian' } }, { nilai: 0.75, ingat: { praktikum: 'semua' } }])
+})
+
+const kartu = (soal: number) => ({ ...mulaiSusun(ARGUMEN, 180), soal })
+test('argumen: susunan lengkap tanpa pengecoh benar, dan tiap rantai hanya punya satu urutan', () => {
+  expect(ARGUMEN).toHaveLength(3)
+  ARGUMEN.forEach(({ potongan, urutan, pengecoh }, soal) => {
+    expect(potongan).toHaveLength(5)
+    expect(pengecoh).toHaveLength(1)
+    expect(urutan).toHaveLength(1)
+    expect([...urutan[0], ...pengecoh!].sort()).toEqual([0, 1, 2, 3, 4])
+    expect(periksa(susun(kartu(soal), urutan[0])).benar).toBe(1)
+  })
+  // Letak pengecohnya berbeda-beda, supaya tidak bisa ditebak dari nomornya.
+  expect(new Set(ARGUMEN.map((s) => s.pengecoh![0])).size).toBe(3)
+})
+test('argumen: susunan yang memakai pengecoh tidak pernah benar, dan menunjuk kartunya', () => {
+  ARGUMEN.forEach(({ urutan: [u], pengecoh }, soal) => {
+    for (let at = 0; at < 4; at++) {
+      const p = periksa(susun(kartu(soal), u.map((k, i) => (i === at ? pengecoh![0] : k))))
+      expect(p).toMatchObject({ benar: 0, salah: at, soal })
+    }
+  })
+})
+test('kartu kelima diabaikan setelah empat baris terisi', () => {
+  const p = susun(kartu(0), ARGUMEN[0].urutan[0])
+  expect(pilih(p, ARGUMEN[0].pengecoh![0])).toEqual(p)
+})
+test('nilai argumen 0,2 tiap rantai', () => {
+  expect(hasilArgumen(0)).toEqual({ nilai: 0, ingat: { argumen: 'nol' } })
+  expect(hasilArgumen(2)).toEqual({ nilai: 0.4, ingat: { argumen: 'sebagian' } })
+  expect(hasilArgumen(3)).toEqual({ nilai: expect.closeTo(0.6), ingat: { argumen: 'semua' } })
 })
