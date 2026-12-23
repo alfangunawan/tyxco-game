@@ -401,7 +401,8 @@ export async function createPlay(world: World): Promise<Play> {
   }
   input.onMap = toggleMap
   // Pindah tab atau aplikasi saat kursor tidak terkunci tidak memunculkan menu, jadi motor dan mini-game dihentikan di sini.
-  window.addEventListener('focus', () => { g.away = false })
+  // Menekan tombol atau klik juga berarti pemain sudah kembali, supaya permainan tidak membeku bila `focus` tidak datang.
+  for (const back of ['focus', 'keydown', 'pointerdown']) window.addEventListener(back, () => { g.away = false }, true)
   window.addEventListener('blur', () => {
     mixer.pause(true)
     g.bike = { ...g.bike, speed: 0 }
