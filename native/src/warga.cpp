@@ -118,7 +118,7 @@ void Kota::maju(float dt, V3 mata, V3 depan, V3 raka, float laju_raka) {
 	}
 	// Kucing: mendekat kalau Raka diam.
 	Kucing &c = kucing; c.t += dt; V3 r = raka - c.pos; r.y = 0; float jr = r.length(); c.diam -= dt; c.manja -= dt;
-	if (jr < 6 && laju_raka < .4f && jr > 1.0f && c.diam < 0) c.tujuan = raka - r.normalized() * .85f; else if (jr > 9 && c.diam < 0 && (c.pos - c.tujuan).length() < .3f) { c.tujuan = V3(acak.r(-17, -6), 0, acak.r(-3, -1.4f)); c.diam = acak.r(5, 12); }
+	if (jr < 9.1f && laju_raka < .4f && jr > 1.0f && (c.diam < 0 || jr > 4)) c.tujuan = raka - r.normalized() * .85f; else if (jr > 9 && c.diam < 0 && (c.pos - c.tujuan).length() < .3f) { c.tujuan = V3(acak.r(-17, -6), 0, acak.r(-3, -1.4f)); c.diam = acak.r(5, 12); }
 	V3 a = c.tujuan - c.pos; a.y = 0; float s = a.length(); float mau = s > .15f ? std::min(s * 1.6f, jr < 6 ? 1.3f : .6f) : 0; c.laju = dekati(c.laju, mau, 5, dt); if (s > .15f) { c.hadap = sudut_dekat(c.hadap, std::atan2(a.x, a.z), 5, dt); c.pos += V3(std::sin(c.hadap), 0, std::cos(c.hadap)) * c.laju * dt; } else if (jr < 4) c.hadap = sudut_dekat(c.hadap, std::atan2(r.x, r.z), 2, dt);
 	c.pos.y = pijak(c.pos.x, c.pos.z); c.akar->set_transform(letak(c.pos, c.hadap)); float w = jepit(c.laju / .8f); for (int i = 0; i < 4; i++) c.kaki[i]->set_rotation(V3(std::sin(c.t * 9 * (.6f + c.laju * .5f) + (i == 0 || i == 3 ? 0 : PI)) * .55f * w, 0, 0)); c.ekor->set_rotation(V3(std::sin(c.t * 1.3f) * .15f, 0, std::sin(c.t * 1.9f) * .35f)); float ty = jr < 5 ? jepit(std::remainder(std::atan2(r.x, r.z) - c.hadap, 2 * PI), -1, 1) : std::sin(c.t * .5f) * .5f; c.kepala->set_rotation(V3(jr < 5 ? -.35f : std::sin(c.t * .7f) * .1f, ty, c.manja > 0 ? std::sin(c.t * 6) * .2f : 0));
 }

@@ -24,12 +24,16 @@ public:
 	void pilih_ke(int k);
 	void foto(const Ref<Image> &g); // rana ditekan saat HP terangkat
 	void set_hp(bool ya); void set_buku(bool ya); void ganti_halaman(int arah);
-	bool sibuk() const { return !antre.empty() || !opsi.empty(); }
+	bool sibuk() const { return !antre.empty() || !opsi.empty() || dok || !kode.empty(); }
 	const Interaksi *dekat() const { return kini; }
 	const Janggal *terbidik() const;
 	int tahap = 0; bool buku = false, hp = false, tamat = false; float gelap_x = -9999, hujan = 0, tegang = 0; std::vector<Bukti> bukti; std::set<std::string> sudah; Sosok sosok; std::vector<Interaksi> titik; std::vector<Janggal> janggal; int opsi_k = 0; int tertangkap = 0;
 	std::function<void()> selesai;
-private:
+	// Dipakai bersama bab 2.
+	bool dok = false, di_kos = false, pakai_mata = false; int rokok = 0, uang = 40000, sandal = 0; float takut = 0, tenang = 0, kilat = 0, bara = 0; std::string kode; int kode_k = 0; std::function<void()> sesudah_dok; class Bab2 *b2 = nullptr;
+	~Cerita();
+	void dokumen(int gaya, const std::string &judul, const std::string &isi, std::function<void()> lalu = nullptr, const Ref<Texture2D> &foto = Ref<Texture2D>(), const std::string &kaki = "");
+	void isap(); void beli(bool di_kos); void nyala_rokok(float dt);
 	void kata(std::vector<Ucap> u, V3 *arah = nullptr);
 	void lanjut(); void tujuan(); void nanti(float t, std::function<void()> f) { jadwal.push_back({ t, f }); }
 	void padam(); void susun(); void gerak_sosok(float dt); void chat_masuk(const std::string &t); void tanya(std::vector<std::string> p, std::vector<std::function<void()>> f); void cek_tanya(); void tangkap();

@@ -1,5 +1,13 @@
 #include "cerita.h"
+#include "bab2.h"
+#include <godot_cpp/classes/gpu_particles3d.hpp>
+#include <godot_cpp/classes/gradient.hpp>
+#include <godot_cpp/classes/gradient_texture1_d.hpp>
+#include <godot_cpp/classes/gradient_texture2d.hpp>
 #include <godot_cpp/classes/omni_light3d.hpp>
+#include <godot_cpp/classes/particle_process_material.hpp>
+#include <godot_cpp/classes/quad_mesh.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
 #include <godot_cpp/classes/physics_ray_query_parameters3d.hpp>
 #include <godot_cpp/classes/world3d.hpp>
@@ -35,8 +43,9 @@ Cerita::Cerita(Node3D *n, Dunia &dd, Kota &kk, Pemain &pp, Antarmuka &aa, Suara 
 	SpotLight3D *l = memnew(SpotLight3D); l->set_color(Color(.93f, .97f, 1)); l->set_param(Light3D::PARAM_RANGE, 26); l->set_param(Light3D::PARAM_SPOT_ANGLE, 24); l->set_param(Light3D::PARAM_ENERGY, 15); l->set_param(Light3D::PARAM_ATTENUATION, .7f); l->set_param(Light3D::PARAM_VOLUMETRIC_FOG_ENERGY, 1.8f); l->set_shadow(true); n->add_child(l); sosok.l = l; l->set_visible(false);
 	OmniLight3D *o = memnew(OmniLight3D); o->set_color(Color(.9f, .95f, 1)); o->set_param(Light3D::PARAM_RANGE, 5); o->set_param(Light3D::PARAM_ENERGY, 1.1f); o->set_param(Light3D::PARAM_VOLUMETRIC_FOG_ENERGY, 1); n->add_child(o); sosok.omni = o; o->set_visible(false);
 	sosok.cahaya = memnew(Node3D); n->add_child(sosok.cahaya); { Kit kit(sosok.cahaya); kit.bola("bintang", Color(1, 1, 1, 1), V3(), V3(.05f, .05f, .05f), 12); kit.jadi(false); } sosok.cahaya->set_visible(false);
-	susun();
+	susun(); b2 = new Bab2(*this, n);
 }
+Cerita::~Cerita() { delete b2; }
 
 void Cerita::susun() {
 	auto T = [&](const std::string &id, V3 pos, float r, const std::string &label, std::vector<std::string> pikir) {
@@ -67,6 +76,8 @@ void Cerita::susun() {
 		if (tahap > 2) { kata({ { "Pak Udin", "Naik, Jang. Lihat sendiri.", nullptr } }, &q); return; }
 		kata({ { "Pak Udin", "Malam, Jang. Masih di sini?", nullptr }, { "Raka", "Bapak lihat Naya?", nullptr }, { "Pak Udin", "Saya jaga gang ini dari tahun '98. Semua yang lewat, saya lihat.", nullptr }, { "Pak Udin", "Neng Naya mah tiap malam berdiri di atas sana. Di Tanjakan. Melihat ke gedung itu.", nullptr }, { "Raka", "TULT?", nullptr }, { "Pak Udin", "Lantai tiga belas. Lampunya nggak pernah mati.", nullptr }, { "Pak Udin", "Lihat sendiri. Tapi kalau lampu gang padam, pulang. Jangan jalan ke arah cahaya.", [this]() { tahap = 3; titik_aman = p.pos(); tujuan(); } } }, &q);
 	}, [this]() { return !k.kosong; } });
+	// Garpit di warung Bu Euis.
+	for (const Tempat &t : d.tempat) if (t.jenis == "jual" && t.ket == "kelontong" && t.pos.z < 0) { V3 pos = t.pos + V3(-1.5f, 1.15f, .62f); titik.push_back({ "garpit", pos, 2.6f, "Beli Garpit", [this]() { beli(false); }, [this]() { return !k.kosong; } }); Kit kit(akar); kit.di = letak(t.pos + V3(-1.5f, 1.0f, .62f)); for (int i = 0; i < 6; i++) bungkus_garpit(kit, V3(-.2f + i * .08f, 0, 0), 0); kit.kotak("kertas", W(0xf0e4b8, .1f), -.27f, .27f, .1f, .24f, -.05f, -.04f, 0); kit.tulis("GARPIT  25.000", V3(0, .17f, -.035f), .5f, .1f, W(0x8a1c14), "tebal"); kit.jadi(false); }
 	// Selebaran, benda, dan sudut-sudut gang.
 	for (int i = 0; i < 8; i++) { auto it = d.titik.find("selebaran" + std::to_string(i)); if (it != d.titik.end()) T("selebaran" + std::to_string(i), it->second, 1.7f, "Baca selebaran", { "\"Mengenang 40 hari.\" Namanya ketutup lem.", "Orang hilang kok diadakan doa bersama. Siapa yang nempel ini?" }); }
 	T("jam", d.titik["jam"] + V3(0, 0, 1.2f), 3.2f, "Lihat jam", { "23.17.", "Jarum detiknya diam. Pasti baterainya." }); T("piring", d.titik["dua_piring"], 1.9f, "Lihat meja pojok", { "Dua piring. Yang satu bersih, yang satu penuh.", "Orek, telur balado, sambal dipisah. Itu pesananku." });
@@ -93,6 +104,7 @@ void Cerita::susun() {
 }
 
 void Cerita::tujuan() {
+	if (tahap >= 10) { b2->tujuan(); return; }
 	std::string t;
 	if (tahap == 1) { t = "Tanya warga soal Naya"; if (!sudah.count("asep")) t += "\n-  Mang Asep, tukang fotokopi"; else if (!punya("rekap")) t += "\n-  Potret rekap di meja fotokopi (Q)"; if (!sudah.count("danis")) t += "\n-  Bu Danis di Warteg Danis"; if (!sudah.count("dika")) t += "\n-  Anak pembawa balon merah di pasar"; }
 	if (tahap == 2) t = "Temui Pak Udin, hansip di kaki Tanjakan"; if (tahap == 3) t = "Naik ke Tanjakan, potret lantai 13 TULT (Q)"; if (tahap == 4) t = "Lari ke gerbang kos Naya di ujung pasar\nJangan kena cahaya putih";
@@ -101,9 +113,11 @@ void Cerita::tujuan() {
 void Cerita::cek_tanya() { if (tahap == 1 && sudah.count("asep") && sudah.count("danis") && sudah.count("dika") && punya("rekap")) { tahap = 2; tujuan(); a.kabar("Petunjuk baru", "Pak Udin sudah lama menjaga gang ini."); s.putar("berhasil", .4f); titik_aman = p.pos(); } }
 
 void Cerita::mulai(int t) {
+	dok = false; sesudah_dok = nullptr; a.dokumen(0); kode.clear(); a.kode(""); a.celah = a.rusak = 0; p.lepas_paksa(); p.sembunyi = p.merokok = p.gemetar = p.kebal_lelah = false; p.sempit = di_kos = t >= 10 && t < 16; bara = kilat = tenang = 0; takut = 0; b2->bersih(); if (t <= 1) { rokok = 0; uang = 40000; sandal = 0; }
 	antre.clear(); opsi.clear(); jadwal.clear(); a.menu("", "", {}, 0); a.kartu("", "", ""); a.sembunyi_subtitel(); p.lepas_tatap(); p.terkunci = false; p.set_senter(false); set_hp(false); set_buku(false); teks_tujuan = "-"; tamat = false; tahap = t; hujan = t >= 4 ? 1 : 0; padam_jalan = false; gelap_x = t >= 4 ? 200 : -9999; k.lenyap(t >= 4); sosok.ada = false; tegang = 0; a.laju_hitam = .55f; a.putih = 0;
 	if (t <= 1) { sudah.clear(); bukti.clear(); chat = { { "nay, kelas pindah ke 13.02", true, "kemarin" }, { "titip absen ya kalau aku telat", false, "kemarin" }, { "aman. janji.", true, "kemarin" }, { "nay?", true }, { "kamu di mana", true } }; tahap = 0; p.pindah(V3(-49, 0, .6f), PI / 2); titik_aman = p.pos(); arah_aman = PI / 2; a.hitam = a.mau_hitam = 1;
 		p.terkunci = true; nanti(.8f, [this]() { kata({ { "", "Naya hilang empat puluh hari lalu. Tanpa pamit.", nullptr }, { "", "Tapi tiap malam, jam 23.17, absennya tetap keisi.", nullptr }, { "", "Hadir.", [this]() { a.mau_hitam = 0; s.putar("pesan", .7f); a.kabar("SIAKAD", "Naya Larasati: HADIR, 23.17"); } }, { "Raka", "Ada orang di sekitar sini yang ngisi absen Naya.", nullptr }, { "Raka", "Malam ini aku cari orangnya.", [this]() { p.terkunci = false; tahap = 1; tujuan(); nanti(5, [this]() { a.kabar("Kendali", "WASD jalan, Shift lari, F senter, Tab HP"); }); } } }); });
+	} else if (t >= 10) { ukur = 0; b2->mulai(t);
 	} else { static const V3 POS[] = { V3(), V3(), V3(30, 0, .5f), V3(43.6f, 0, 1.4f), V3(50, 0, -.4f) }; if (t >= 2) for (auto x : { "asep", "danis", "dika" }) sudah.insert(x); p.pindah(POS[std::min(t, 4)], t == 4 ? -PI / 2 : PI / 2); titik_aman = p.pos(); arah_aman = t == 4 ? -PI / 2 : PI / 2; a.hitam = 1; a.mau_hitam = 0; if (t == 4) { sosok.ada = true; sosok.pos = V3(6, 0, .5f); sosok.ke = 1; } tujuan(); }
 }
 
@@ -119,10 +133,13 @@ void Cerita::pilih(int ar) { if (opsi.empty()) return; opsi_k = (opsi_k + ar + i
 void Cerita::pilih_ke(int n) { if (n >= 0 && n < int(opsi.size()) && n != opsi_k) { opsi_k = n; a.pilihan(opsi, n); } }
 void Cerita::aksi() {
 	if (!opsi.empty()) { auto f = opsi_f[opsi_k]; opsi.clear(); opsi_f.clear(); a.menu("", "", {}, 0); p.terkunci = false; s.putar("klik", .4f); f(); return; }
+	if (!kode.empty()) { b2->coba_kode(); return; }
+	if (dok) { if (umur < .35f) return; dok = false; a.dokumen(0); p.terkunci = false; s.putar("klik", .3f); auto f = sesudah_dok; sesudah_dok = nullptr; if (f) f(); return; }
 	if (!antre.empty()) { if (umur > .25f && (manual || a.hitam < .5f)) lanjut(); return; }
+	if (p.sembunyi) { b2->keluar(); return; }
 	if (hp || buku || p.terkunci || !kini) return; s.putar("klik", .3f); auto f = kini->aksi; f();
 }
-void Cerita::set_hp(bool ya) { if (ya && (p.terkunci || buku)) return; hp = ya; p.set_hp(ya); a.bidik(ya, ""); }
+void Cerita::set_hp(bool ya) { if (ya && b2 && b2->terpotret) return; if (ya && (p.terkunci || buku || p.sembunyi)) return; hp = ya; p.set_hp(ya); a.bidik(ya, ""); }
 void Cerita::set_buku(bool ya) { if (ya && hp) set_hp(false); buku = ya; if (ya) s.putar("klik", .4f); a.hp(ya, halaman, teks_tujuan, chat, bukti); }
 void Cerita::ganti_halaman(int ar) { halaman = (halaman + ar + 3) % 3; s.putar("klik", .25f); a.hp(true, halaman, teks_tujuan, chat, bukti); }
 void Cerita::chat_masuk(const std::string &t) { chat.push_back({ t, false }); s.putar("pesan", .8f); a.kabar("Naya", t); halaman = 1; }
@@ -132,6 +149,7 @@ const Janggal *Cerita::terbidik() const {
 	for (const Janggal &j : janggal) { if (j.aktif && !j.aktif()) continue; V3 v = j.pos - c.origin; if (v.length() > j.jauh) continue; if (std::acos(jepit(v.normalized().dot(f), -1, 1)) < j.sudut) return &j; } return nullptr;
 }
 void Cerita::foto(const Ref<Image> &g) {
+	if (tahap >= 10 && b2->jepret(g)) return;
 	s.putar("jepret", .8f); a.putih = .55f; const Janggal *j = terbidik(); if (!j) { nanti(.4f, [this]() { if (antre.empty()) kata({ { "Raka", hitung++ % 2 ? "Cuma foto gelap." : "Nggak ada yang aneh di situ.", nullptr } }); }); return; }
 	if (punya(j->id)) { kata({ { "Raka", "Yang ini sudah kupotret.", nullptr } }); return; }
 	Ref<Image> kecil = g->duplicate(); int w = g->get_width(), h = g->get_height(); kecil = kecil->get_region(Rect2i(int(w * .24f), int(h * .2f), int(w * .52f), int(h * .6f))); kecil->resize(400, 260, Image::INTERPOLATE_BILINEAR); bukti.push_back({ j->id, j->judul, j->isi, ImageTexture::create_from_image(kecil) }); a.kabar("Bukti tersimpan", j->judul); s.putar("berhasil", .35f); std::string id = j->id;
@@ -166,11 +184,32 @@ void Cerita::maju(float dt) {
 	for (size_t i = 0; i < jadwal.size();) { jadwal[i].first -= dt; if (jadwal[i].first <= 0) { auto f = jadwal[i].second; jadwal.erase(jadwal.begin() + i); f(); } else i++; }
 	a.putih = dekati(a.putih, 0, 3, dt);
 	if (ukur > 0) { ukur += dt; float t = ukur < 2 ? ukur * .1f : ukur; gelap_x = campur(-260, 70, jepit((t - 2) / 4.4f) * jepit((t - 2) / 4.4f)); if (ukur > 6.6f) { gelap_x = 200; ukur = 0; } }
-	if (tahap >= 4) gerak_sosok(dt); else tegang = dekati(tegang, 0, 1, dt);
+	nyala_rokok(dt); if (tahap >= 10) b2->maju(dt); else if (tahap >= 4) gerak_sosok(dt); else tegang = dekati(tegang, 0, 1, dt);
 	// Interaksi terdekat dengan arah pandang.
-	kini = nullptr; if (!hp && !buku && !p.terkunci && antre.empty() && opsi.empty()) {
+	kini = nullptr; if (!hp && !buku && !p.terkunci && !p.sembunyi && !sibuk()) {
 		for (Interaksi &t : titik) if (t.id == "kucing") t.pos = k.kucing.pos + V3(0, .3f, 0); float nilai = 0; V3 kp = p.kamera->get_global_position(), f = -p.kamera->get_global_transform().basis.get_column(2);
-		for (Interaksi &t : titik) { V3 g = t.pos - p.pos(); g.y = 0; if (g.length() > t.jangkau || (t.aktif && !t.aktif())) continue; float c = (t.pos - kp).normalized().dot(f); if (c < .72f) continue; float n = c * 2 - g.length() / t.jangkau * .5f + (sudah.count(t.id) ? 0 : .12f) + (t.id == "mang_asep" || t.id == "bu_danis" || t.id == "gerbang" ? .4f : 0); if (n > nilai) { nilai = n; kini = &t; } }
+		for (Interaksi &t : titik) { V3 g = t.pos - p.pos(); g.y = 0; if (g.length() > t.jangkau || (t.aktif && !t.aktif())) continue; if (di_kos && (std::abs(t.pos.y - p.pos().y - 1) > 1.5f || !b2->terjangkau(t.pos))) continue; float c = (t.pos - kp).normalized().dot(f); if (c < .72f) continue; float n = c * 2 - g.length() / t.jangkau * .5f + (sudah.count(t.id) ? 0 : .12f) + (t.id == "mang_asep" || t.id == "bu_danis" || t.id == "gerbang" ? .4f : 0); if (n > nilai) { nilai = n; kini = &t; } }
 	}
-	a.ajakan("E", kini ? kini->label : ""); if (hp) { const Janggal *j = terbidik(); a.bidik(true, j ? (punya(j->id) ? j->judul + " (sudah)" : j->judul) : ""); }
+	a.ajakan("E", p.sembunyi ? "Keluar" : kini ? kini->label : ""); if (hp) { const Janggal *j = terbidik(); a.bidik(true, j ? (punya(j->id) ? j->judul + " (sudah)" : j->judul) : ""); }
+}
+
+void Cerita::dokumen(int g, const std::string &j, const std::string &i, std::function<void()> f, const Ref<Texture2D> &t, const std::string &kaki) { dok = true; umur = 0; sesudah_dok = f; p.terkunci = true; a.dokumen(g, j, i, kaki, t); s.putar("klik", .3f); }
+void Cerita::beli(bool kos) {
+	auto bayar = [this, kos](int harga, int isi, const std::string &nama) { if (uang < harga) { kata({ { "Raka", "Uangku nggak cukup.", nullptr } }); return; } uang -= harga; rokok += isi; sudah.insert("garpit"); s.putar("kunci", .5f, 1.3f); a.kabar("Garpit", nama + ". G untuk mengisap."); if (kos) kata({ { "Raka", "Uangnya kumasukkan ke kaleng.", nullptr }, { "Raka", "Isinya... daun kering semua.", nullptr } }); else { kata({ { "Raka", "Uangnya saya taruh di kaleng, Bu.", nullptr }, { "Raka", "\"Merokok membunuhmu.\" Iya, iya.", nullptr } }); nanti(9, [this]() { if (antre.empty()) kata({ { "Bu Euis", "Lho. Siapa yang naruh daun kering di kaleng uang?", nullptr } }); }); } };
+	tanya({ "Ketengan, dua batang  (5.000)", "Sebungkus, dua belas batang  (25.000)", "Nggak jadi" }, { [=]() { bayar(5000, 2, "Dua batang"); }, [=]() { bayar(25000, 12, "Sebungkus, dua belas batang"); }, []() {} });
+}
+void Cerita::isap() {
+	if (p.terkunci || p.sembunyi || hp || buku || sibuk() || bara > 0) return; if (rokok <= 0) { kata({ { "Raka", di_kos ? "Garpitku habis." : "Nggak ada rokok. Di warung Bu Euis biasanya ada.", nullptr } }); return; }
+	rokok--; bara = 24; p.merokok = true; s.putar("korek", .7f); nanti(1.2f, [this]() { s.putar("isap", .75f); tenang = 1; takut *= .4f; sosok.curiga *= .3f; }); nanti(4.4f, [this]() { p.merokok = false; }); int n = hitung++; if (!sudah.count("isap1")) { sudah.insert("isap1"); nanti(3.2f, [this]() { if (antre.empty()) kata({ { "Raka", di_kos ? "Tanganku berhenti gemetar. Tapi baunya ke mana-mana." : "Naya paling benci bau cengkih ini.", nullptr } }); }); } else if (di_kos && n % 2) nanti(3.2f, [this]() { if (antre.empty()) kata({ { "Raka", "Sebatang saja. Jangan lama.", nullptr } }); });
+}
+
+/** Bara di tangan dan asapnya. */
+void Cerita::nyala_rokok(float dt) {
+	static OmniLight3D *l = nullptr; static GPUParticles3D *asap = nullptr; tenang = std::max(0.f, tenang - dt / 34); bool ada = bara > 0; if (ada) { bara -= dt; if (bara <= 12 && bara + dt > 12 && di_kos) { b2->h->dengar(p.pos(), 40); if (b2->h->laku == Laku::PERIKSA && antre.empty()) kata({ { "Raka", "Langkahnya berhenti. Dia mencium baunya.", nullptr } }); } }
+	if (!l) { l = memnew(OmniLight3D); l->set_color(Color(1, .42f, .14f)); l->set_param(Light3D::PARAM_RANGE, 1.6f); l->set_param(Light3D::PARAM_ENERGY, .5f); l->set_param(Light3D::PARAM_VOLUMETRIC_FOG_ENERGY, .4f); akar->add_child(l);
+		asap = memnew(GPUParticles3D); asap->set_amount(26); asap->set_lifetime(2.6); asap->set_use_local_coordinates(false); Ref<ParticleProcessMaterial> m; m.instantiate(); m->set_direction(V3(0, 1, 0)); m->set_spread(7); m->set_param_min(ParticleProcessMaterial::PARAM_INITIAL_LINEAR_VELOCITY, .16f); m->set_param_max(ParticleProcessMaterial::PARAM_INITIAL_LINEAR_VELOCITY, .3f); m->set_gravity(V3(.03f, .05f, 0)); m->set_param_min(ParticleProcessMaterial::PARAM_SCALE, .4f); m->set_param_max(ParticleProcessMaterial::PARAM_SCALE, 1.3f); Ref<Gradient> g; g.instantiate(); g->set_color(0, Color(1, 1, 1, .3f)); g->set_color(1, Color(1, 1, 1, 0)); Ref<GradientTexture1D> gt; gt.instantiate(); gt->set_gradient(g); m->set_color_ramp(gt); asap->set_process_material(m);
+		Ref<Gradient> h; h.instantiate(); h->set_color(0, Color(1, 1, 1, 1)); h->set_color(1, Color(1, 1, 1, 0)); Ref<GradientTexture2D> t; t.instantiate(); t->set_gradient(h); t->set_fill(GradientTexture2D::FILL_RADIAL); t->set_fill_from(V2(.5f, .5f)); t->set_fill_to(V2(.96f, .5f)); Ref<QuadMesh> q; q.instantiate(); q->set_size(V2(.13f, .13f)); Ref<StandardMaterial3D> s; s.instantiate(); s->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA); s->set_billboard_mode(BaseMaterial3D::BILLBOARD_PARTICLES); s->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true); s->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, t); s->set_albedo(Color(.8f, .8f, .82f, .5f)); s->set_specular(0); q->set_material(s); asap->set_draw_pass_mesh(0, q); asap->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF); akar->add_child(asap); pakai_mata = false; }
+	if (ada != pakai_mata) { pakai_mata = ada; l->set_visible(ada); asap->set_visible(true); asap->set_emitting(ada); if (ada) { Node3D *n = memnew(Node3D); Kit k(n); k.silinder("kertas", W(0xf2eee2), V3(0, 0, 0), V3(0, .06f, 0), .0042f, -1, 8); k.silinder("kertas", W(0xc98a3a), V3(0, -.022f, 0), V3(0, 0, 0), .0044f, -1, 8); k.bola("bintang", Color(1, .3f, .1f, 1), V3(0, .061f, 0), V3(.004f, .004f, .004f), 6); k.jadi(false); p.badan->pegang(n, true, Transform3D(Basis::from_euler(V3(.3f, 0, 1.2f)), V3(.1f, -.03f, .035f))); } else p.badan->lepas(); }
+	else if (!l->is_visible() && ada) l->set_visible(true); else if (l->is_visible() && !ada) l->set_visible(false);
+	if (ada) { V3 t = p.badan->tulang("R Finger1"); l->set_position(t + V3(0, .04f, 0)); asap->set_position(t + V3(0, .05f, 0)); l->set_param(Light3D::PARAM_ENERGY, .32f + .16f * std::sin(umur * 7) * std::sin(umur * 3)); }
 }

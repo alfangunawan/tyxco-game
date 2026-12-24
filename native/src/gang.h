@@ -15,7 +15,7 @@ struct Dunia {
 };
 /** Tinggi tanah, dan tinggi pijakan termasuk teras dan lantai bangunan. */
 float tinggi(float x, float z);
-float pijak(float x, float z);
+float pijak(float x, float z, float dari = 1e9f); // `dari`: tinggi kaki sekarang, untuk bangunan bertingkat
 
 void bangun_gang(Node3D *akar, Dunia &d);
 void bangun_warteg(Kit &k, Dunia &d);

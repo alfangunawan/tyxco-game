@@ -4,7 +4,8 @@ Game horor misteri orang ketiga tentang mahasiswa Telkom University, ditulis den
 Naya hilang empat puluh hari lalu, tetapi absennya tetap terisi setiap pukul 23.17. Malam ini Raka mencari siapa yang mengisinya.
 Cerita, tokoh, dan kejadian di sini rekaan.
 
-Yang sudah bisa dimainkan: bab 1, gang Sukabirus di malam pasar. Bab 2 sampai 5 baru berupa rancangan di `docs/superpowers/specs`.
+Yang sudah bisa dimainkan: bab 1 (gang Sukabirus di malam pasar) dan bab 2 (Kos Putri Seruni). Bab 3 sampai 5 baru berupa rancangan di `docs/superpowers/specs`.
+Makhluk di bab 2 memakai model sementara. Cara menggantinya dengan model buatan sendiri ada di `docs/monster/PROMPT-TRIPO.md`.
 **Berkas berakhiran `SPOILER` membuka seluruh jalan cerita.**
 
 ## Menjalankan
@@ -18,6 +19,10 @@ Klik dua kali `Main.bat`. Butuh kartu grafis yang mendukung Direct3D 12.
 | Q, lalu klik | Mengangkat HP, lalu memotret bukti |
 | Tab | HP: tujuan, pesan, bukti |
 | F | Senter |
+| Ctrl | Mengendap, hampir tanpa bunyi |
+| Spasi | Menahan napas saat bersembunyi |
+| X atau klik kanan | Melempar sandal sebagai pancingan (bab 2) |
+| G | Mengisap garpit. Dijual di warung Bu Euis dan di kotak kejujuran kos |
 | Esc | Jeda dan pengaturan |
 | F11 | Layar penuh |
 
@@ -28,6 +33,7 @@ Aset dan alat tidak ikut di repo.
 ```bash
 python tools/ambil_aset.py      # unduh aset, hampir 1 GB
 python tools/siapkan_aset.py    # ubah ke bentuk yang dibaca game
+python tools/bunyi_bab2.py      # musik dan bunyi bab 2
 bash tools/bangun.sh            # kompilasi C++ ke game/bin
 ```
 
@@ -37,7 +43,8 @@ Alat (Godot 4.8, godot-cpp, w64devkit) ditaruh di `.tools/`.
 |---|---|
 | `bash tools/foto.sh <folder>` | Bangun, lalu potret dua belas sudut |
 | `-- --uji <folder>` | Bot memainkan bab 1 sampai tamat |
-| `-- --kendali` | Tombol dan mouse lewat jalur masukan asli |
+| `-- --uji <folder> --tahap 10` | Bot memainkan bab 2 sampai tamat. `DAMAI=1` mematikan makhluknya saat teka-teki listrik |
+| `-- --kendali` | Tombol dan mouse lewat jalur masukan asli. Dengan `--tahap 12`: tombol bab 2 |
 | `-- --ui <folder>` | Potret semua layar antarmuka |
 | `-- --ukur` | Fps di dua belas titik |
 

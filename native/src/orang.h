@@ -16,6 +16,13 @@ public:
 	/** Menoleh ke titik dunia; kuat 0 berarti melepas. */
 	void toleh(V3 ke, float kuat) { sasaran = ke; mau = kuat; }
 	V3 tulang(const std::string &nama) const;
+	/** Putaran tulang terhadap pose diam, di ruang dunia. */
+	Basis putaran(const std::string &nama) const;
+	/** Memutar tulang di atas gerak yang sedang berjalan (ruang rangka: +z depan). Panggil sesudah maju(). */
+	void lipat(const std::string &nama, V3 sudut);
+	/** Memanjangkan tulang terhadap induknya. */
+	void panjang(const std::string &nama, float k);
+	void warnai(const Ref<Material> &badan, const Ref<Material> &kepala, const Ref<Material> &rambut);
 	/** Memasang simpul pada tulang tangan kanan atau kiri. */
 	void pegang(Node3D *benda, bool kanan, Transform3D t);
 	void lepas();

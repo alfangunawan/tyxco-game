@@ -1,5 +1,7 @@
 #pragma once
 #include "umum.h"
+#include <godot_cpp/classes/audio_effect_low_pass_filter.hpp>
+#include <godot_cpp/classes/audio_effect_reverb.hpp>
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/audio_stream_player.hpp>
 #include <godot_cpp/classes/audio_stream_player3d.hpp>
@@ -15,6 +17,9 @@ public:
 	void sumber(const std::string &nama, V3 p, float keras, float jangkau);
 	void maju(float dt, float hidup);
 	void bisu(bool ya);
+	/** Gema ruangan 0..1, dan redam 0..1 (seperti mendengar dari dalam lemari). */
+	void ruangan(float gema, float redam, float dt);
+	void hentikan_ruang() { for (auto *p : ruang) p->stop(); }
 private:
 	Ref<AudioStream> muat(const std::string &nama, bool ulang);
 	struct Lapis { AudioStreamPlayer *p; float kini, mau, laju; };
@@ -23,5 +28,5 @@ private:
 	std::map<std::string, Lapis> lapisan;
 	std::vector<Sumber> tetap;
 	std::vector<AudioStreamPlayer *> datar; std::vector<AudioStreamPlayer3D *> ruang;
-	Node *induk; int a = 0, b = 0;
+	Node *induk; int a = 0, b = 0; Ref<AudioEffectReverb> gema; Ref<AudioEffectLowPassFilter> redam; float g_kini = 0, r_kini = 0;
 };

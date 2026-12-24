@@ -3,12 +3,13 @@
 #include <godot_cpp/classes/gpu_particles3d.hpp>
 
 float tinggi(float x, float z) { return 3.4f * halus(29, 47, x) + (std::abs(z) < 4.7f ? .05f * std::cos(jepit(z / 3.3f, -1, 1) * PI) * .5f : 0); }
-float pijak(float x, float z) {
+float pijak(float x, float z, float dari) {
 	float y = tinggi(x, z), atas = -100;
 	for (const Lantai &l : semua_lantai()) {
 		V3 p = l.balik.xform(V3(x, l.dasar, z));
 		if (p.x < l.x0 || p.x > l.x1 || p.z < l.z0 || p.z > l.z1) continue;
-		atas = std::max(atas, l.dasar + campur(l.y0, l.y1, (p.z - l.z0) / (l.z1 - l.z0)));
+		float h = l.dasar + campur(l.y0, l.y1, (p.z - l.z0) / (l.z1 - l.z0)); if (h > dari + .7f) continue;
+		atas = std::max(atas, h);
 	}
 	return atas > -50 ? atas : y;
 }

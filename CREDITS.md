@@ -28,4 +28,5 @@
 | Sebagian bunyi (hujan, jangkrik, langkah, tombol, warung, keramaian, motor, burung, tepuk tangan, sorak) | Sama dengan versi web di atas | CC0 |
 | Musik malam | Sama dengan versi web di atas (Google Lyria) | Keluaran sendiri |
 | Bunyi lain (panggilan, jantung, dengung, guntur, angin, padam, meong, sate, trafo, jepret, senter, tegang) | Dibuat sendiri dengan `tools/siapkan_aset.py` | Keluaran sendiri |
+| Musik, suasana, dan bunyi bab 2 | Disintesis sendiri dengan `tools/bunyi_bab2.py` | Keluaran sendiri |
 | Godot Engine 4.8 dan godot-cpp | godotengine.org | MIT |
