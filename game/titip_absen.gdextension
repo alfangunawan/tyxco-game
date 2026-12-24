@@ -1,0 +1,10 @@
+[configuration]
+
+entry_symbol = "titip_absen_init"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://bin/titip_absen.debug.dll"
+windows.release.x86_64 = "res://bin/titip_absen.release.dll"

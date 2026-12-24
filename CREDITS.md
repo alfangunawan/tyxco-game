@@ -18,3 +18,14 @@
 | Generator pohon `@dgreenheck/ez-tree` | github.com/dgreenheck/ez-tree | MIT |
 | Three.js | threejs.org | MIT |
 | N8AO | github.com/N8python/n8ao | CC0 |
+
+## Titip Absen (versi C++)
+
+| Aset | Sumber | Lisensi |
+|---|---|---|
+| 22 karakter dan gerakannya | Microsoft Rocketbox, github.com/microsoft/Microsoft-Rocketbox | MIT, © Microsoft Corporation ([teks lisensi](public/assets/karakter/LICENSE-Microsoft-Rocketbox.txt)) |
+| Model benda di `game/aset/model` dan `game/aset/perabot`, tekstur di `game/aset/tekstur`, langit malam | Poly Haven, polyhaven.com | CC0 |
+| Sebagian bunyi (hujan, jangkrik, langkah, tombol, warung, keramaian, motor, burung, tepuk tangan, sorak) | Sama dengan versi web di atas | CC0 |
+| Musik malam | Sama dengan versi web di atas (Google Lyria) | Keluaran sendiri |
+| Bunyi lain (panggilan, jantung, dengung, guntur, angin, padam, meong, sate, trafo, jepret, senter, tegang) | Dibuat sendiri dengan `tools/siapkan_aset.py` | Keluaran sendiri |
+| Godot Engine 4.8 dan godot-cpp | godotengine.org | MIT |

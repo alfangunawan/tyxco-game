@@ -1,0 +1,124 @@
+#include "warga.h"
+#include <godot_cpp/classes/spot_light3d.hpp>
+
+namespace {
+// Pakaian resmi jarang dipilih: ini pasar malam.
+const std::vector<std::string> PRIA = { "jaket_biru", "kaus_cokelat", "bapak_peci", "gondrong", "jaket_merah", "kaus_garis", "mang_topi", "kemeja_biru", "bapak_a", "kaus_cokelat", "jaket_biru" };
+const std::vector<std::string> PEREMPUAN = { "mbak_a", "mbak_b", "anak_jilbab", "mbak_c", "ibu_gamis", "mahasiswi_hoodie", "anak_jilbab", "mbak_a" };
+const std::vector<uint32_t> KAIN = { 0xffffff, 0xd8c8b8, 0xb8c8d8, 0xd8d0a8, 0xc8b0b0, 0xa8c0a8, 0xe8d8c8 };
+const std::map<std::string, std::vector<std::string>> CELOTEH = {
+	{ "sate", { "Sepuluh tusuk, lontongnya dua.", "Arangnya basah, euy. Lama.", "Bumbunya dipisah, Cak?" } },
+	{ "bakso", { "Baksonya habis dua lagi.", "Kuahnya tambah, Mang." } },
+	{ "martabak", { "Cokelat kacang, jangan terlalu manis.", "Antri tiga lagi, ya." } },
+	{ "goreng", { "Gorengannya lima ribu, campur.", "Bakwannya masih panas." } },
+	{ "es", { "Cendolnya jangan pakai es. Dingin pisan malam ini." } },
+	{ "jagung", { "Pedas manis dua.", "Jagungnya tinggal ini, Teh." } },
+	{ "bunga", { "Melatinya buat siapa, Teh?", "Banyak yang cari kembang malam ini.", "Empat puluh hari teh cepat, ya." } },
+	{ "buah", { "Jeruknya manis, coba dulu.", "Sekilo dua puluh." } },
+	{ "baju", { "Yang hitam ada ukuran L?", "Jaketnya masih bagus." } },
+	{ "warteg", { "Nasinya setengah, Bu.", "Orek sama telur balado.", "Kursi yang itu jangan didudukin, katanya." } },
+	{ "warkop", { "Kopinya satu lagi, Mang.", "Bimbingan diundur lagi. Lagi.", "Lantai tiga belas itu dikunci sekarang.", "Katanya liftnya belum dibenerin." } },
+	{ "makan", { "Pangsitnya tambah.", "Besok kelas pagi, euy." } },
+	{ "tanjakan", { "Gepreknya level tiga.", "Dari sini kelihatan kampus, ya.", "Lampu lantai tiga belas nyala terus." } },
+	{ "lapangan", { "Tadi ada yang lewat?", "Kok merinding, ya.", "Udah hari ke-40, gang ini masih sepi rasanya." } },
+	{ "pohon", { "Pulang, yuk. Udah malam.", "Kamu dengar ada yang manggil?" } },
+	{ "jalan", { "Dingin banget di sebelah sini.", "Katanya absennya masih keisi.", "Jangan lewat sana, gelap.", "Udah jam berapa, sih?", "Tugas besar minggu depan, aduh." } },
+	{ "fotokopi", { "Jilidnya biru, bukan hijau.", "Dua rangkap, Mang." } }, { "kelontong", { "Token listriknya lima puluh.", "Kopi saset satu renceng." } }, { "konter", { "Paket malamnya masih ada?", "Nomornya aktif, tapi nggak pernah diangkat." } },
+};
+const Color HP_CAHAYA(.6f, .78f, 1);
+} // namespace
+
+Warga &Kota::tambah(const std::string &id, V3 p, float hadap, const std::string &jenis, const std::string &ket, float skala, Color kain) {
+	Warga w; w.o = new Orang(induk, id, skala, kain); w.pos = p; w.hadap = hadap; w.jenis = jenis; w.ket = ket; w.nomor = int(isi.size()); w.o->akar->set_transform(letak(p, hadap)); isi.push_back(w); return isi.back();
+}
+
+Kota::Kota(Node3D *n, const Dunia &d, Suara *s) : induk(n), suara(s) {
+	isi.reserve(96); int np = 0, nw = 0; std::map<std::string, int> isi_tempat; std::map<std::string, int> jumlah;
+	auto pilih = [&](bool perempuan) { return perempuan ? PEREMPUAN[nw++ % PEREMPUAN.size()] : PRIA[np++ % PRIA.size()]; };
+	auto skala = [&](const std::string &id) { return id == "anak_jilbab" ? 1.13f : acak.r(.95f, 1.0f); };
+	for (const Tempat &t : d.tempat) {
+		int urut = jumlah[t.jenis + t.ket]++; bool ada = true;
+		if (t.jenis == "meja") { static const std::map<std::string, std::vector<int>> DUDUK = { { "warteg", { 0, 1, 4 } }, { "warkop", { 0, 1, 2, 5, 6 } }, { "makan", { 1, 2, 3, 6 } }, { "tanjakan", { 0, 1, 3, 7, 8, 11 } }, { "lapangan", { 0, 1, 4, 5 } } }; auto it = DUDUK.find(t.ket); ada = it != DUDUK.end() && std::find(it->second.begin(), it->second.end(), urut) != it->second.end(); }
+		if (t.jenis == "duduk") ada = urut == 0 || urut == 1 || urut == 4; if (t.jenis == "motor") ada = urut < 3; if (t.jenis == "beli") ada = acak.i(5) > 0;
+		if (!ada) continue;
+		bool perempuan = acak.i(100) < 42; std::string id;
+		if (t.jenis == "jual") { static const std::map<std::string, std::string> TETAP = { { "warteg", "ibu_gamis" }, { "sate", "mang_topi" }, { "fotokopi", "gondrong" }, { "bunga", "mbak_c" }, { "buah", "bapak_peci" }, { "martabak", "kaus_garis" }, { "bakso", "kemeja_biru" }, { "goreng", "mang_topi" }, { "es", "anak_jilbab" }, { "jagung", "kaus_cokelat" }, { "tanjakan", "mbak_b" }, { "warkop", "bapak_peci" }, { "konter", "jaket_biru" }, { "laundry", "anak_jilbab" }, { "kelontong", "ibu_gamis" }, { "apotek", "mbak_a" }, { "balon", "bapak_a" }, { "baju", "mahasiswi_hoodie" }, { "cukur", "jaket_merah" }, { "makan", "kaus_garis" } }; auto it = TETAP.find(t.ket); id = it != TETAP.end() ? it->second : pilih(perempuan); }
+		else id = pilih(perempuan);
+		Warga &w = tambah(id, t.pos, t.hadap, t.jenis, t.ket, skala(id), W(acak.pilih(KAIN)).linear_to_srgb()); bool pr = w.o->wanita(); std::string g = pr ? "f_" : "m_";
+		if (t.jenis == "jual") { bool masak = t.ket == "sate" || t.ket == "goreng" || t.ket == "bakso" || t.ket == "martabak" || t.ket == "jagung"; w.klip = masak ? std::vector<std::string>{ g + "work_mid", g + "work_table", g + "work_mid", g + "idle_look_around_01" } : std::vector<std::string>{ g + "idle_look_around_01", g + "work_table", g + "gestic_listen_accept_01", g + "idle_breathe_01" }; }
+		else if (t.jenis == "meja") { w.klip = pr ? std::vector<std::string>{ "f_sit_table_idle_neutral_01", "f_sit_table_gestic_thoughtful" } : std::vector<std::string>{ "m_sit_table_idle_neutral_01", "m_sit_table_gestic_shrug_01", "m_sit_table_breathe_01" }; w.pos.y += t.ket == "warteg" ? .0f : 0; }
+		else if (t.jenis == "duduk") w.klip = pr ? std::vector<std::string>{ "f_sit_chair_idle_neutral_01", "f_sit_chair_idle_look_around" } : std::vector<std::string>{ "m_sit_chair_idle_relaxed_01", "m_sit_chair_idle_look_around", "m_sit_chair_idle_neutral_01" };
+		else if (urut % 3 == 1 && t.jenis == "beli") { w.klip = { g + "cell_phone_textmessage" }; w.o->pegang(benda_hp(), true, Transform3D(Basis(), V3(.09f, .03f, 0))); }
+		else if (urut % 3 == 2 || t.jenis == "motor") w.klip = { g + "gestic_talk_neutral_01", g + "gestic_listen_accept_01", g + "gestic_talk_relaxed_01", g + "gestic_laugh_low", g + "gestic_listen_neutral_01" };
+		else w.klip = { g + "idle_waiting_01", g + "idle_look_around_01", g + "idle_touch_hair_01", pr ? "f_hold_bag_idle_01" : "m_idle_neutral_03" };
+		w.o->gerak(w.klip[acak.i(int(w.klip.size()))], acak.r(.9f, 1.08f), 0, acak.f()); w.ganti = acak.r(4, 14);
+	}
+	// Pejalan kaki: lewat gang dan memutari pasar, sebagian berdua.
+	const std::vector<std::vector<V3>> RUTE = {
+		{ V3(-50, 0, 1.6f), V3(-31, 0, 1.2f), V3(-23, 0, 1.3f), V3(-10, 0, 2.3f), V3(8, 0, 2.2f), V3(18, 0, 2.4f), V3(30, 0, 1.9f), V3(46, 0, 1.8f), V3(58, 0, 1.6f), V3(58, 0, -1.4f), V3(44, 0, -1.9f), V3(26, 0, -1.6f), V3(18, 0, -1.3f), V3(2, 0, -2.4f), V3(-14, 0, -2.3f), V3(-34, 0, -2.4f), V3(-50, 0, -1.8f) },
+		{ V3(-46, 0, -2.2f), V3(-14, 0, -2.3f), V3(-3, 0, -3.4f), V3(-1.6f, 0, -8), V3(-1.4f, 0, -13), V3(-.2f, 0, -18.3f), V3(4, 0, -19.2f), V3(10, 0, -18.6f), V3(12, 0, -14), V3(12.4f, 0, -8.6f), V3(13.2f, 0, -4.2f), V3(6, 0, 1.6f), V3(-12, 0, 2.2f), V3(-24, 0, 1.2f), V3(-46, 0, 2.0f) },
+		{ V3(9.6f, 0, -4), V3(12.4f, 0, -8.6f), V3(12, 0, -14), V3(10, 0, -18.8f), V3(3.5f, 0, -19.4f), V3(-.4f, 0, -17.6f), V3(-1.3f, 0, -12), V3(-1.4f, 0, -6), V3(1, 0, -4.2f) } };
+	for (int i = 0; i < 15; i++) {
+		int r = i < 5 ? 0 : i < 11 ? 1 : 2; bool berdua = i % 4 == 3; bool perempuan = i % 2; std::string id = pilih(perempuan); Warga &w = tambah(id, V3(), 0, "jalan", "jalan", skala(id), W(acak.pilih(KAIN)).linear_to_srgb()); w.rute = RUTE[r]; if (i % 5 == 1) std::reverse(w.rute.begin(), w.rute.end());
+		if (berdua) { Warga &x = isi[isi.size() - 2]; w.rute = x.rute; w.ke = x.ke; w.pos = x.pos; w.laju = x.laju; w.geser = x.geser + .72f; }
+		else { w.ke = acak.i(int(w.rute.size())); V3 a = w.rute[w.ke], b = w.rute[(w.ke + 1) % w.rute.size()]; w.pos = a.lerp(b, acak.f()); w.ke = (w.ke + 1) % int(w.rute.size()); w.laju = acak.r(1.0f, 1.42f); w.geser = acak.r(-.25f, .1f); }
+		w.klip = { w.o->wanita() ? (i % 3 ? "f_walk_neutral" : "f_walk_stroll_01") : (i % 3 ? "m_walk_neutral" : "m_walk_stroll_01") }; w.o->gerak(w.klip[0], w.laju / 1.35f, 0, acak.f());
+	}
+	// Dika, si anak pembawa balon, dan Pak Udin.
+	{ Warga &w = tambah("bocah", V3(8.9f, 0, -5.2f), .6f, "tokoh", "dika"); w.tokoh = true; w.klip = { "m_idle_neutral_03", "m_idle_look_around_01" }; w.o->gerak(w.klip[0], 1, 0); dika = w.o; Node3D *b = memnew(Node3D); Kit k(b); k.bola("bodi", W(0xc01818), V3(.3f, 1.95f, .12f), V3(.15f, .18f, .15f), 16); k.pipa("kertas", W(0xdddddd), { V3(.3f, 1.77f, .12f), V3(.31f, 1.2f, .1f), V3(.22f, .68f, .06f) }, .0022f, 4, 4); k.jadi(); w.o->akar->add_child(b); }
+	{ Warga &w = tambah("hansip", V3(45.6f, tinggi(45.6f, 2.7f), 2.75f), PI - .5f, "tokoh", "udin"); w.tokoh = true; w.klip = { "m_idle_look_around_01", "m_idle_breathe_01", "m_idle_waiting_01" }; w.o->gerak(w.klip[0], 1, 0); udin = w.o; }
+	// Motor yang melintas.
+	for (int i = 0; i < 2; i++) { Pengendara p; p.akar = memnew(Node3D); n->add_child(p.akar); Kit k(p.akar); bangun_motor(k, W(i ? 0x1d3f7a : 0x8d1418)); k.jadi(); p.o = new Orang(p.akar, i ? "jaket_biru" : "kaus_cokelat", .97f); p.o->akar->set_position(V3(0, .3f, -.34f)); p.o->gerak("m_sit_table_idle_neutral_01", 1, 0, .2f); p.o->maju(.01f);
+		SpotLight3D *sl = memnew(SpotLight3D); sl->set_color(Color(1, .9f, .72f)); sl->set_param(Light3D::PARAM_ENERGY, 2.2f); sl->set_param(Light3D::PARAM_RANGE, 12); sl->set_param(Light3D::PARAM_SPOT_ANGLE, 30); sl->set_transform(Transform3D(Basis::looking_at(V3(0, -.16f, 1)), V3(0, .62f, .56f))); p.akar->add_child(sl); p.lampu = sl; p.arah = i ? -1 : 1; p.x = i ? 61 : -52; p.z = i ? -.9f : .9f; p.laju = i ? 5.2f : 6.2f; p.tunggu = 3 + i * 9; p.akar->set_visible(false); motor.push_back(p); }
+	buat_kucing(n);
+}
+
+void Kota::buat_kucing(Node3D *n) {
+	const Color o = W(0xb8652a), p = W(0xe8dcc8), g = W(0x7a3a16); Kucing &c = kucing; c.akar = memnew(Node3D); n->add_child(c.akar);
+	{ Kit k(c.akar); k.irisan("baju", o, 'z', { { -.17f, .235f, .03f, .035f }, { -.13f, .24f, .062f, .07f }, { -.02f, .225f, .068f, .07f }, { .1f, .235f, .06f, .065f }, { .16f, .255f, .04f, .045f } }); for (int i = 0; i < 4; i++) k.irisan("baju", g, 'z', { { -.115f + i * .06f, .238f, .064f, .0715f }, { -.1f + i * .06f, .238f, .0655f, .073f } }); k.irisan("baju", p, 'z', { { .06f, .2f, .035f, .035f }, { .13f, .215f, .04f, .04f }, { .165f, .24f, .028f, .03f } }); k.jadi(); }
+	auto simpul = [&](V3 a) { Node3D *x = memnew(Node3D); x->set_position(a); c.akar->add_child(x); return x; };
+	c.kepala = simpul(V3(0, .3f, .17f)); { Kit k(c.kepala); k.bola("baju", o, V3(0, .01f, .03f), V3(.055f, .05f, .055f), 16); k.bola("baju", p, V3(0, -.012f, .072f), V3(.026f, .02f, .022f), 10); k.bola("plastik", W(0x3a1a18), V3(0, -.002f, .094f), V3(.006f, .005f, .005f), 6); for (int s : { -1, 1 }) { k.silinder("baju", o, V3(s * .032f, .045f, .02f), V3(s * .042f, .095f, .015f), .02f, .002f, 6); k.bola("lampu", Color(.6f, 1, .3f, .045f), V3(s * .024f, .012f, .076f), V3(.01f, .011f, .006f), 8); k.bola("plastik", W(0x050505), V3(s * .0245f, .012f, .0815f), V3(.0028f, .009f, .003f), 6); for (int j = 0; j < 3; j++) k.pipa("kertas", W(0xffffff), { V3(s * .015f, -.01f, .088f), V3(s * .06f, -.004f - j * .008f, .085f) }, .0006f, 3, 1); } k.jadi(); }
+	c.ekor = simpul(V3(0, .26f, -.16f)); { Kit k(c.ekor); k.pipa("baju", g, { V3(0, 0, 0), V3(0, .05f, -.09f), V3(.01f, .15f, -.13f), V3(.02f, .24f, -.1f) }, .016f, 8, 6); k.jadi(); }
+	for (int i = 0; i < 4; i++) { c.kaki[i] = simpul(V3(i & 1 ? .038f : -.038f, .21f, i < 2 ? .11f : -.11f)); Kit k(c.kaki[i]); k.silinder("baju", o, V3(0, .02f, 0), V3(0, -.1f, i < 2 ? 0 : -.015f), .026f, .017f, 8); k.silinder("baju", p, V3(0, -.1f, i < 2 ? 0 : -.015f), V3(0, -.195f, 0), .017f, .015f, 8); k.bola("baju", p, V3(0, -.196f, .01f), V3(.018f, .013f, .026f), 8); k.jadi(); }
+	c.pos = V3(-13.6f, 0, -2.6f); c.tujuan = c.pos;
+}
+
+Warga *Kota::cari(const std::string &j, const std::string &k) { for (Warga &w : isi) if (w.jenis == j && w.ket == k) return &w; return nullptr; }
+void Kota::lenyap(bool ya) { kosong = ya; for (Warga &w : isi) w.o->tampil(!ya); for (auto &m : motor) if (ya) { m.akar->set_visible(false); m.tunggu = 1e9f; } else m.tunggu = 6; }
+
+V3 Kota::dorong(V3 p) {
+	V3 g; if (kosong) return g;
+	for (Warga &w : isi) { if (w.jenis == "meja" || w.jenis == "duduk") continue; V3 d = p - w.pos; if (std::abs(d.y) > 1) continue; d.y = 0; float r = d.length(); if (r < .5f && r > .001f) { g += d / r * (.5f - r); if (w.dingin <= 0) w.dingin = 1; } }
+	for (auto &m : motor) { if (!m.akar->is_visible()) continue; float dx = p.x - m.x, dz = p.z - m.z; if (std::abs(dx) < 1.2f && std::abs(dz) < .75f) g.z += (dz >= 0 ? 1 : -1) * (.75f - std::abs(dz)); }
+	return g;
+}
+
+void Kota::maju(float dt, V3 mata, V3 depan, V3 raka, float laju_raka) {
+	bingkai++; jeda_celetuk -= dt;
+	if (!kosong) for (Warga &w : isi) {
+		w.sejak += dt; V3 d = w.pos - mata; float jarak = d.length(); bool depan_mata = d.dot(depan) > -2;
+		if (!w.rute.empty()) {
+			V3 t = w.rute[w.ke]; V3 a = t - w.pos; a.y = 0; float s = a.length(); if (s < .5f) w.ke = (w.ke + 1) % int(w.rute.size()); else { a /= s; w.hadap = sudut_dekat(w.hadap, std::atan2(a.x, a.z), 3.2f, dt); V3 f(std::sin(w.hadap), 0, std::cos(w.hadap)); w.pos += f * w.laju * dt; w.pos.y = pijak(w.pos.x, w.pos.z); }
+			V3 sisi(std::cos(w.hadap), 0, -std::sin(w.hadap)); w.o->akar->set_transform(letak(w.pos + sisi * w.geser, w.hadap));
+		} else if ((w.ganti -= dt) < 0 && w.bicara <= 0) { w.ganti = acak.r(6, 16); w.o->gerak(w.klip[acak.i(int(w.klip.size()))], acak.r(.92f, 1.08f), .6f); }
+		w.bicara -= dt;
+		// Merinding saat Raka lewat, lalu menoleh ke arah lain. Tidak pernah ke matanya.
+		V3 r = raka - w.pos; float dekat = std::hypot(r.x, r.z); if (!w.tokoh) {
+			if (dekat < 1.3f && w.dingin <= 0 && acak.i(200) == 0) w.dingin = 1;
+			if (w.dingin > 0) { w.dingin -= dt * .28f; V3 jauh = w.pos + V3(-r.z, 1.6f, r.x).normalized() * 3 - r * .6f + V3(0, 1.4f, 0); w.o->toleh(jauh, w.dingin > .25f ? .8f : 0); } else w.o->toleh(V3(), 0);
+		} else w.o->toleh(raka + V3(0, 1.6f, 0), dekat < 5 ? .95f : 0);
+		if (dekat < 3.2f && jeda_celetuk < 0 && !w.tokoh && w.bicara <= 0 && acak.i(40) == 0) { auto it = CELOTEH.find(w.ket); if (it != CELOTEH.end() && celetuk) { celetuk(it->second[acak.i(int(it->second.size()))], w.pos); jeda_celetuk = acak.r(7, 13); } }
+		w.o->tampil(jarak < 75); if (jarak >= 75) continue;
+		int tiap = !depan_mata ? 8 : jarak < 14 ? 1 : jarak < 28 ? 2 : jarak < 45 ? 4 : 6; if ((bingkai + w.nomor) % tiap == 0) { w.o->maju(w.sejak); w.sejak = 0; }
+	}
+	for (Pengendara &m : motor) {
+		if (m.tunggu > 0) { m.tunggu -= dt; if (m.tunggu <= 0) { m.x = m.arah > 0 ? -53 : 61; m.akar->set_visible(true); } continue; }
+		m.x += m.arah * m.laju * dt; float y = tinggi(m.x, m.z), y2 = tinggi(m.x + m.arah * .6f, m.z); m.akar->set_transform(Transform3D(Basis(V3(0, 1, 0), m.arah * PI / 2) * Basis(V3(1, 0, 0), -std::atan2(y2 - y, .6f)), V3(m.x, y, m.z))); if ((mata - V3(m.x, y, m.z)).length() < 40) m.o->maju(dt);
+		if (m.x > 61.2f || m.x < -53.5f) { m.akar->set_visible(false); m.tunggu = acak.r(9, 24); }
+	}
+	// Kucing: mendekat kalau Raka diam.
+	Kucing &c = kucing; c.t += dt; V3 r = raka - c.pos; r.y = 0; float jr = r.length(); c.diam -= dt; c.manja -= dt;
+	if (jr < 6 && laju_raka < .4f && jr > 1.0f && c.diam < 0) c.tujuan = raka - r.normalized() * .85f; else if (jr > 9 && c.diam < 0 && (c.pos - c.tujuan).length() < .3f) { c.tujuan = V3(acak.r(-17, -6), 0, acak.r(-3, -1.4f)); c.diam = acak.r(5, 12); }
+	V3 a = c.tujuan - c.pos; a.y = 0; float s = a.length(); float mau = s > .15f ? std::min(s * 1.6f, jr < 6 ? 1.3f : .6f) : 0; c.laju = dekati(c.laju, mau, 5, dt); if (s > .15f) { c.hadap = sudut_dekat(c.hadap, std::atan2(a.x, a.z), 5, dt); c.pos += V3(std::sin(c.hadap), 0, std::cos(c.hadap)) * c.laju * dt; } else if (jr < 4) c.hadap = sudut_dekat(c.hadap, std::atan2(r.x, r.z), 2, dt);
+	c.pos.y = pijak(c.pos.x, c.pos.z); c.akar->set_transform(letak(c.pos, c.hadap)); float w = jepit(c.laju / .8f); for (int i = 0; i < 4; i++) c.kaki[i]->set_rotation(V3(std::sin(c.t * 9 * (.6f + c.laju * .5f) + (i == 0 || i == 3 ? 0 : PI)) * .55f * w, 0, 0)); c.ekor->set_rotation(V3(std::sin(c.t * 1.3f) * .15f, 0, std::sin(c.t * 1.9f) * .35f)); float ty = jr < 5 ? jepit(std::remainder(std::atan2(r.x, r.z) - c.hadap, 2 * PI), -1, 1) : std::sin(c.t * .5f) * .5f; c.kepala->set_rotation(V3(jr < 5 ? -.35f : std::sin(c.t * .7f) * .1f, ty, c.manja > 0 ? std::sin(c.t * 6) * .2f : 0));
+}

@@ -1,0 +1,7 @@
+env = SConscript("../.tools/godot-cpp/SConstruct")
+env.Append(CPPPATH=["src/"])
+env.VariantDir("obj/" + env["target"], "src", duplicate=0)
+sources = Glob("obj/" + env["target"] + "/*.cpp")
+mode = "release" if env["target"] == "template_release" else "debug"
+env["SHLIBPREFIX"] = ""
+Default(env.SharedLibrary("../game/bin/titip_absen." + mode + ".dll", source=sources))

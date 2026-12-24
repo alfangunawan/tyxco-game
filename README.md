@@ -1,4 +1,55 @@
-# Perjalanan Mahasiswa
+# Titip Absen
+
+Game horor misteri orang ketiga tentang mahasiswa Telkom University, ditulis dengan C++ (Godot 4.8, GDExtension).
+Naya hilang empat puluh hari lalu, tetapi absennya tetap terisi setiap pukul 23.17. Malam ini Raka mencari siapa yang mengisinya.
+Cerita, tokoh, dan kejadian di sini rekaan.
+
+Yang sudah bisa dimainkan: bab 1, gang Sukabirus di malam pasar. Bab 2 sampai 5 baru berupa rancangan di `docs/superpowers/specs`.
+**Berkas berakhiran `SPOILER` membuka seluruh jalan cerita.**
+
+## Menjalankan
+
+Klik dua kali `Main.bat`. Butuh kartu grafis yang mendukung Direct3D 12.
+
+| Tombol | Fungsi |
+|---|---|
+| WASD, Shift, mouse | Jalan, lari, melihat |
+| E | Bicara, melanjutkan percakapan, memeriksa benda |
+| Q, lalu klik | Mengangkat HP, lalu memotret bukti |
+| Tab | HP: tujuan, pesan, bukti |
+| F | Senter |
+| Esc | Jeda dan pengaturan |
+| F11 | Layar penuh |
+
+## Membangun
+
+Aset dan alat tidak ikut di repo.
+
+```bash
+python tools/ambil_aset.py      # unduh aset, hampir 1 GB
+python tools/siapkan_aset.py    # ubah ke bentuk yang dibaca game
+bash tools/bangun.sh            # kompilasi C++ ke game/bin
+```
+
+Alat (Godot 4.8, godot-cpp, w64devkit) ditaruh di `.tools/`.
+
+| Uji | Isi |
+|---|---|
+| `bash tools/foto.sh <folder>` | Bangun, lalu potret dua belas sudut |
+| `-- --uji <folder>` | Bot memainkan bab 1 sampai tamat |
+| `-- --kendali` | Tombol dan mouse lewat jalur masukan asli |
+| `-- --ui <folder>` | Potret semua layar antarmuka |
+| `-- --ukur` | Fps di dua belas titik |
+
+Argumen setelah `--` diberikan ke `Godot_v4.8-stable_win64_console.exe --path game`.
+
+---
+
+# Versi web lama
+
+Game web tetap ada di cabang `web-v1`, dan berkasnya belum dihapus dari cabang ini.
+
+## Perjalanan Mahasiswa
 
 Game web 3D tentang perjalanan mahasiswa Telkom University, di atas peta OpenStreetMap yang asli.
 Ceritanya lengkap: delapan semester dari hari pertama di asrama sampai sidang tugas akhir, lalu hari wisuda sampai kredit. Setelah itu kampus bebas dijelajahi berjalan kaki atau naik motor.

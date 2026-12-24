@@ -1,0 +1,27 @@
+#pragma once
+#include "umum.h"
+#include <godot_cpp/classes/audio_stream.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
+#include <godot_cpp/classes/audio_stream_player3d.hpp>
+
+class Suara {
+public:
+	explicit Suara(Node *induk);
+	void putar(const std::string &nama, float keras = 1, float nada = 1);
+	void di(const std::string &nama, V3 p, float keras = 1, float jangkau = 14, float nada = 1);
+	/** Lapisan yang berulang; berubah halus ke `keras`. */
+	void lapis(const std::string &nama, float keras, float laju = 1.2f);
+	/** Sumber tetap di dunia yang berulang, ikut mati saat listrik padam. */
+	void sumber(const std::string &nama, V3 p, float keras, float jangkau);
+	void maju(float dt, float hidup);
+	void bisu(bool ya);
+private:
+	Ref<AudioStream> muat(const std::string &nama, bool ulang);
+	struct Lapis { AudioStreamPlayer *p; float kini, mau, laju; };
+	struct Sumber { AudioStreamPlayer3D *p; float keras; };
+	std::map<std::string, Ref<AudioStream>> isi;
+	std::map<std::string, Lapis> lapisan;
+	std::vector<Sumber> tetap;
+	std::vector<AudioStreamPlayer *> datar; std::vector<AudioStreamPlayer3D *> ruang;
+	Node *induk; int a = 0, b = 0;
+};
