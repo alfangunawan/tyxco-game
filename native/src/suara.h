@@ -15,6 +15,9 @@ public:
 	void lapis(const std::string &nama, float keras, float laju = 1.2f);
 	/** Sumber tetap di dunia yang berulang, ikut mati saat listrik padam. */
 	void sumber(const std::string &nama, V3 p, float keras, float jangkau);
+	/** Suara tokoh untuk satu kalimat dari aset/dialog. Mengembalikan panjangnya, 0 bila belum dibuat. */
+	float dialog(const std::string &siapa, const std::string &teks); void diam_dialog() { mulut->stop(); }
+	bool bicara() const { return mulut->is_playing(); }
 	void maju(float dt, float hidup);
 	void bisu(bool ya);
 	/** Gema ruangan 0..1, dan redam 0..1 (seperti mendengar dari dalam lemari). */
@@ -28,5 +31,5 @@ private:
 	std::map<std::string, Lapis> lapisan;
 	std::vector<Sumber> tetap;
 	std::vector<AudioStreamPlayer *> datar; std::vector<AudioStreamPlayer3D *> ruang;
-	Node *induk; int a = 0, b = 0; Ref<AudioEffectReverb> gema; Ref<AudioEffectLowPassFilter> redam; float g_kini = 0, r_kini = 0;
+	AudioStreamPlayer *mulut; Node *induk; int a = 0, b = 0; Ref<AudioEffectReverb> gema; Ref<AudioEffectLowPassFilter> redam; float g_kini = 0, r_kini = 0;
 };

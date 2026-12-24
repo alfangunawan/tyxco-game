@@ -20,7 +20,7 @@ public:
 	void lenyap(bool ya);
 	Warga *cari(const std::string &jenis, const std::string &ket);
 	std::function<void(const std::string &, V3)> celetuk;
-	std::vector<Warga> isi; Kucing kucing; bool kosong = false; Orang *dika = nullptr, *udin = nullptr;
+	std::vector<Warga> isi; Kucing kucing; bool kosong = false; float beku = 0; /* semua berhenti dan menatap pemain */ Orang *dika = nullptr, *udin = nullptr;
 private:
 	Warga &tambah(const std::string &id, V3 p, float hadap, const std::string &jenis, const std::string &ket, float skala = 1, Color kain = Color(1, 1, 1));
 	void buat_kucing(Node3D *n);

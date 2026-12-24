@@ -1,0 +1,177 @@
+/*
+ * Suara dialog Titip Absen lewat Google AI Studio (Gemini TTS). Tanpa pilihan, hanya menghitung jumlah dan perkiraan biaya.
+ *   node tools/suara_dialog.mjs                  hitung saja, tidak menghubungi siapa pun
+ *   node tools/suara_dialog.mjs --contoh         satu kalimat untuk tiap tokoh
+ *   node tools/suara_dialog.mjs --buat           semua ucapan yang belum ada
+ *   node tools/suara_dialog.mjs --ulang a1b2c3d4 merekam ulang ucapan itu
+ *   --batas N    berhenti pada biaya N rupiah (bawaan 10000)
+ *   --periksa F  mencocokkan daftar dengan catatan permainan (CATAT=1)
+ *   --ke DIR     folder hasil (bawaan game/aset/dialog)
+ * Kunci dibaca dari GEMINI_API_KEY di .env.local dan tidak pernah dicetak.
+ * Nama berkas adalah FNV-1a dari "tokoh|teks", sama seperti Suara::dialog. Kalimat yang diubah otomatis dianggap belum ada.
+ */
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile), args = process.argv.slice(2)
+const nilai = (n) => { const i = args.indexOf(n); return i < 0 ? undefined : args[i + 1] }
+const RAW = 'data/dialog', OUT = nilai('--ke') ?? 'game/aset/dialog', LEDGER = `${RAW}/biaya.json`
+const API = 'https://generativelanguage.googleapis.com/v1beta/interactions', MODEL = 'gemini-3.8-flash-tts'
+const BATAS = Number(nilai('--batas') ?? 10_000), RUPIAH = 18_400
+/** Dolar per sejuta token audio, 25 token per detik. Harga perkenalan berakhir di akhir 2026. */
+const tarif = () => (new Date() < new Date('2027-01-01T00:00:00Z') ? 9 : 18)
+const biaya = (detik) => (detik * 25 * tarif() * RUPIAH) / 1e6
+const durasi = (u) => u.teks.length / 14.5 + 0.4
+
+const DEKAT = 'aecho=0.8:0.5:22|37:0.18|0.10', LORONG = 'aecho=0.8:0.7:60|113|190:0.35|0.25|0.16'
+/** Suara, gaya, dan olahan tiap tokoh. */
+const TOKOH = {
+  Raka: { voice: 'Enceladus', gaya: 'Indonesian college student in his early twenties, low and close to the microphone, tired, quiet, almost talking to himself, casual Bandung Indonesian, unhurried' },
+  Naya: { voice: 'Leda', gaya: 'young Indonesian woman, frightened but trying to stay calm, hushed, quick breaths, casual Indonesian', olah: DEKAT },
+  Seruni: { voice: 'Achernar', gaya: 'soft young Indonesian woman, slow, empty and sorrowful, half whispered, unsettling', olah: `asetrate=24000*0.94,aresample=48000,${LORONG}` },
+  '???': { voice: 'Algenib', gaya: 'very low, calm, patient whisper in Indonesian, no emotion, unsettling', olah: `asetrate=24000*0.84,aresample=48000,${LORONG}` },
+  'Suara di pintu': { voice: 'Enceladus', gaya: 'someone speaking softly through a closed door in Indonesian, friendly in a way that feels wrong, slow', olah: `asetrate=24000*0.95,aresample=48000,lowpass=f=1500,${DEKAT}` },
+  'Di belakangmu': { voice: 'Algenib', gaya: 'whispering right behind the listener in Indonesian, slow, breathy, cold', olah: `asetrate=24000*0.88,aresample=48000,${DEKAT}` },
+  'Mang Asep': { voice: 'Umbriel', gaya: 'easy-going Sundanese food stall owner in his fifties, warm, a little uneasy, Indonesian with a Sundanese accent' },
+  'Bu Danis': { voice: 'Sulafat', gaya: 'warm motherly Indonesian food stall owner who is hiding a worry' },
+  Dika: { voice: 'Zephyr', gaya: 'seven-year-old Indonesian boy, innocent and matter-of-fact, light high voice', olah: 'asetrate=24000*1.12,aresample=48000,atempo=0.93' },
+  'Pak Udin': { voice: 'Gacrux', gaya: 'old Indonesian night guard, hoarse, slow, wary' },
+  'Bu Euis': { voice: 'Vindemiatrix', gaya: 'polite elderly Sundanese boarding house owner, nervous, low voice' },
+  'Cak Rohman': { voice: 'Charon', gaya: 'Madurese satay seller, brisk and friendly, Indonesian with an East Java accent' },
+  'Pak Kumis': { voice: 'Alnilam', gaya: 'gruff but friendly Indonesian meatball seller' },
+  'Mang Oji': { voice: 'Achird', gaya: 'cheerful Sundanese martabak seller, Indonesian with a Sundanese accent' },
+  'Mang Ujang': { voice: 'Zubenelgenubi', gaya: 'casual Sundanese fried snack seller, Indonesian with a Sundanese accent' },
+}
+const LAIN = { L: { voice: 'Rasalgethi', gaya: 'ordinary Indonesian man at a street stall at night, casual' }, P: { voice: 'Callirrhoe', gaya: 'ordinary Indonesian woman at a street stall at night, casual' } }
+const pembaca = (s) => TOKOH[s] ?? (/^(Bu|Teh|Mbak|Ceu)\b/.test(s) ? LAIN.P : LAIN.L)
+
+const id = (siapa, teks) => { let h = 2166136261; for (const c of Buffer.from(`${siapa}|${teks}`)) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') }
+
+/** Memecah sumber C++ menjadi string dan tanda, tanpa komentar. */
+function pecah(src) {
+  const out = []
+  for (let i = 0; i < src.length; ) {
+    if (src.startsWith('//', i)) { while (i < src.length && src[i] !== '\n') i++; continue }
+    if (src.startsWith('/*', i)) { i = src.indexOf('*/', i) + 2; continue }
+    if (src[i] === "'") { i += src[i + 1] === '\\' ? 4 : 3; continue }
+    if (src[i] === '"') {
+      let j = i + 1; while (src[j] !== '"') j += src[j] === '\\' ? 2 : 1
+      const s = src.slice(i + 1, j).replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c)), lalu = out.at(-1)
+      if (lalu?.s !== undefined) lalu.s += s; else out.push({ s })
+      i = j + 1; continue
+    }
+    const kata = /^\w+/.exec(src.slice(i, i + 80))?.[0]
+    if (kata) { out.push({ k: kata }); i += kata.length; continue }
+    if (!/\s/.test(src[i])) { const dua = src.slice(i, i + 2), t = ['==', '!=', '->', '::'].includes(dua) ? dua : src[i]; out.push({ k: t }); i += t.length; continue }
+    i++
+  }
+  return out
+}
+const BUKA = '([{', TUTUP = ')]}'
+/** Akhir kelompok yang dibuka di i. */
+const akhir = (t, i) => { for (let d = 0; i < t.length; i++) { if (t[i].k && BUKA.includes(t[i].k)) d++; else if (t[i].k && TUTUP.includes(t[i].k) && --d === 0) return i } return t.length }
+/** Memisahkan isi kelompok pada koma terluar. */
+function bagian(t, i) {
+  const e = akhir(t, i), out = [[]]
+  for (let j = i + 1; j < e; j++) {
+    if (t[j].k === ',') { out.push([]); continue }
+    if (t[j].k && BUKA.includes(t[j].k)) { const q = akhir(t, j); out.at(-1).push(...t.slice(j, q + 1)); j = q } else out.at(-1).push(t[j])
+  }
+  return out
+}
+/** String yang benar-benar bisa terucap dari satu ungkapan, termasuk kedua cabang pilihan. */
+const kalimat = (u) => u.flatMap((x, i) => (x.s !== undefined && !['==', '!=', '('].includes(u[i - 1]?.k) && !['==', '!='].includes(u[i + 1]?.k) ? [x.s] : []))
+
+function semua() {
+  const hasil = new Map(), rakitan = []
+  const tambah = (siapa, teks) => { if (/\p{L}/u.test(teks)) hasil.set(id(siapa, teks), { id: id(siapa, teks), siapa, teks }) }
+  for (const f of ['native/src/cerita.cpp', 'native/src/bab2.cpp']) {
+    const t = pecah(readFileSync(f, 'utf8'))
+    t.forEach((x, i) => {
+      if (x.k === '{' && t[i + 1]?.s !== undefined && t[i + 2]?.k === ',') {
+        const b = bagian(t, i)
+        if (b.length === 3 && /^[A-Z?][^_(]*$/.test(t[i + 1].s) && !b[1].some((y) => y.k === '{')) { // { siapa, teks, lalu }
+          if (b[1].some((y) => y.k === '+')) rakitan.push(`${f}: ${t[i + 1].s}`)
+          kalimat(b[1]).forEach((s) => tambah(t[i + 1].s, s))
+        }
+        if (b.length === 7 && b.slice(0, 5).every((y) => y.length === 1 && y[0].s !== undefined)) { tambah('Raka', b[3][0].s); tambah(b[2][0].s, b[4][0].s) } // JUAL
+        if (b.length === 8 && [0, 4, 5, 6].every((n) => b[n].length === 1 && b[n][0].s !== undefined)) tambah('Raka', b[6][0].s) // bukti foto
+      }
+      if (x.k === 'dialog' && t[i + 1]?.k === '(' && t[i + 2]?.s !== undefined && t[i + 4]?.s !== undefined) tambah(t[i + 2].s, t[i + 4].s)
+      if (['pikir', 'T', 'P'].includes(x.k) && t[i + 1]?.k === '(') {
+        for (const a of bagian(t, i + 1)) if (a[0]?.k === '{') for (const b of bagian(a, 0)) kalimat(b).forEach((s) => tambah('Raka', s))
+      }
+    })
+  }
+  tambah('Raka', 'Uangku nggak cukup.'); tambah('Raka', 'Satu lagi.')
+  return { daftar: [...hasil.values()], rakitan }
+}
+
+const terpakai = () => (existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')).rupiah : 0)
+const bayar = (rp) => writeFileSync(LEDGER, JSON.stringify({ rupiah: terpakai() + rp }))
+function kunci() {
+  if (!process.env.GEMINI_API_KEY && existsSync('.env.local')) process.loadEnvFile('.env.local')
+  const k = process.env.GEMINI_API_KEY
+  if (!k) { console.error('GEMINI_API_KEY belum ada di .env.local'); process.exit(1) }
+  return k
+}
+class Habis extends Error {}
+const JEDA = Number(process.env.JEDA ?? 6300) // sepuluh permintaan per menit
+let bebas = 0, janji = 0
+const giliran = () => { const at = Math.max(Date.now(), bebas); bebas = at + JEDA; return new Promise((ok) => setTimeout(ok, at - Date.now())) }
+
+async function minta(u) {
+  const p = pembaca(u.siapa), cost = biaya(durasi(u) * 1.3)
+  if (terpakai() + janji + cost > BATAS) throw new Habis(`berhenti di batas Rp${BATAS}`)
+  janji += cost
+  try {
+    for (let coba = 1; ; coba++) {
+      await giliran()
+      const res = await fetch(API, {
+        method: 'POST', headers: { 'x-goog-api-key': kunci(), 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: MODEL, input: [{ type: 'user_input', content: [{ type: 'text', text: u.teks, annotations: [{ type: 'speech_metadata', style: p.gaya }] }] }],
+          response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice: p.voice }] },
+        }),
+      })
+      if (res.ok) {
+        const a = (await res.json()).steps?.flatMap((s) => s.content ?? []).filter((c) => c.type === 'audio').at(-1)
+        if (!a) throw new Error('jawaban tanpa audio')
+        return Buffer.from(a.data, 'base64')
+      }
+      const teks = await res.text(), lagi = res.status === 429 || res.status >= 500
+      if (!lagi || coba > 5) throw new (res.status === 429 ? Habis : Error)(`${res.status} ${teks.slice(0, 300)}`)
+      bebas = Math.max(bebas, Date.now() + 1000 * Math.min(65, Number(/retry in (\d+)/.exec(teks)?.[1] ?? 6 * coba ** 2) + 1))
+    }
+  } finally { janji -= cost }
+}
+async function rekam(u) {
+  const wav = `${RAW}/${u.id}.wav`, isi = await minta(u)
+  writeFileSync(wav, isi); bayar(biaya(isi.length / 48000))
+  const olah = ['silenceremove=start_periods=1:start_threshold=-48dB', pembaca(u.siapa).olah, 'loudnorm=I=-18:TP=-2:LRA=9', 'aresample=44100'].filter(Boolean).join(',')
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-af', olah, '-ac', '1', '-c:a', 'libvorbis', '-q:a', '4', `${OUT}/${u.id}.ogg`])
+}
+
+const { daftar, rakitan } = semua(), ada = (u) => existsSync(`${OUT}/${u.id}.ogg`)
+const belum = daftar.filter((u) => !ada(u)), detik = belum.reduce((n, u) => n + durasi(u), 0)
+const per = {}; for (const u of daftar) per[u.siapa] = (per[u.siapa] ?? 0) + 1
+console.log(`${daftar.length} ucapan, ${belum.length} belum ada, sekitar ${Math.round(detik)} detik, paling banyak Rp${Math.ceil(biaya(detik * 1.3))} (tier gratis: Rp0), terpakai Rp${Math.ceil(terpakai())}`)
+if (!args.length) { console.log(Object.entries(per).map(([a, b]) => `${a} ${b}`).join(', ')); if (rakitan.length) console.log('dirakit saat main, tidak direkam:', rakitan.join('; ')) }
+if (nilai('--periksa')) {
+  const tahu = new Set(daftar.map((u) => u.id)), kurang = new Set()
+  for (const b of readFileSync(nilai('--periksa'), 'utf8').split(/\r?\n/)) { const m = /\[dialog\] (?:ada|belum) ([0-9a-f]{8}) (.+\|.+)$/.exec(b); if (m && !tahu.has(m[1])) kurang.add(`${m[1]} ${m[2]}`) }
+  console.log(`tidak ada di daftar: ${kurang.size}`); for (const k of kurang) console.log(' ', k)
+}
+let kerja = []
+if (args.includes('--contoh')) kerja = Object.keys(per).map((s) => belum.filter((u) => u.siapa === s).sort((a, b) => b.teks.length - a.teks.length)[0]).filter(Boolean)
+if (args.includes('--buat')) kerja = belum
+if (nilai('--ulang')) kerja = daftar.filter((u) => nilai('--ulang').split(',').includes(u.id))
+if (kerja.length) {
+  kunci(); for (const d of [RAW, OUT]) mkdirSync(d, { recursive: true })
+  const antre = [...kerja]; let henti = null, jadi = 0
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let u; !henti && (u = antre.shift()); ) try { await rekam(u); jadi++ } catch (e) { if (e instanceof Habis) henti = e; else console.log('gagal', u.id, e.message) }
+  }))
+  console.log(`${jadi} dari ${kerja.length} jadi, terpakai Rp${Math.ceil(terpakai())}${henti ? ` | ${henti.message}` : ''}`)
+}

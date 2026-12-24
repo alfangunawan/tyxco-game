@@ -2,12 +2,15 @@
 #include <godot_cpp/classes/audio_effect_hard_limiter.hpp>
 #include <godot_cpp/classes/audio_server.hpp>
 #include <godot_cpp/classes/audio_stream_ogg_vorbis.hpp>
+#include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/os.hpp>
 
 static float db(float x) { return x < .0005f ? -80.f : 20 * std::log10(x); }
 Suara::Suara(Node *n) : induk(n) {
 	auto *as = AudioServer::get_singleton(); if (as->get_bus_index("Dunia") < 0) { as->add_bus(); int d = as->get_bus_count() - 1; as->set_bus_name(d, "Dunia"); as->set_bus_send(d, "Master"); } int d = as->get_bus_index("Dunia"); gema.instantiate(); gema->set_room_size(.72f); gema->set_damping(.45f); gema->set_wet(0); gema->set_dry(1); redam.instantiate(); redam->set_cutoff(20000); as->add_bus_effect(d, gema); as->add_bus_effect(d, redam);
 	Ref<AudioEffectHardLimiter> l; l.instantiate(); l->set_ceiling_db(-.6f); as->add_bus_effect(0, l);
 	for (int i = 0; i < 8; i++) { auto *p = memnew(AudioStreamPlayer); n->add_child(p); datar.push_back(p); }
+	mulut = memnew(AudioStreamPlayer); mulut->set_bus("Dunia"); n->add_child(mulut);
 	for (int i = 0; i < 20; i++) { auto *p = memnew(AudioStreamPlayer3D); p->set_bus("Dunia"); n->add_child(p); ruang.push_back(p); }
 }
 Ref<AudioStream> Suara::muat(const std::string &nama, bool ulang) {
@@ -16,6 +19,10 @@ Ref<AudioStream> Suara::muat(const std::string &nama, bool ulang) {
 	if (s.is_null()) { UtilityFunctions::push_error(String("bunyi tidak ada: ") + nama.c_str()); return s; }
 	if (ulang) { s = s->duplicate(); if (auto *o = Object::cast_to<AudioStreamOggVorbis>(s.ptr())) o->set_loop(true); }
 	isi[k] = s; return s;
+}
+float Suara::dialog(const std::string &siapa, const std::string &teks) {
+	uint32_t h = 2166136261u; for (unsigned char c : siapa + "|" + teks) h = (h ^ c) * 16777619u; char q[16]; std::snprintf(q, sizeof q, "%08x", h); String f = String("res://aset/dialog/") + q + ".ogg"; mulut->stop(); static bool catat = OS::get_singleton()->has_environment("CATAT"); bool ada = FileAccess::file_exists(f); if (catat) UtilityFunctions::print(ada ? "[dialog] ada " : "[dialog] belum ", q, " ", U(siapa), "|", U(teks)); if (!ada) return 0;
+	Ref<AudioStreamOggVorbis> s = AudioStreamOggVorbis::load_from_file(f); if (s.is_null()) return 0; mulut->set_stream(s); mulut->set_volume_db(0); mulut->play(); return float(s->get_length());
 }
 void Suara::putar(const std::string &n, float keras, float nada) { auto *p = datar[a++ % datar.size()]; p->set_stream(muat(n, false)); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }
 void Suara::di(const std::string &n, V3 o, float keras, float jangkau, float nada) { auto *p = ruang[b++ % ruang.size()]; p->set_stream(muat(n, false)); p->set_position(o); p->set_unit_size(jangkau * .22f); p->set_max_distance(jangkau * 2.2f); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }

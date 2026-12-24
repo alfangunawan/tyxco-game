@@ -1,5 +1,7 @@
 # Desain: TITIP ABSEN
 
+> **Perubahan setelah uji main pertama:** kamera menjadi orang pertama, twist ditulis ulang, makhluk menangkap pemain lewat sentuhan di keadaan apa pun, ada hantu tambahan (pocong dan gadis), dan dialog bisa bersuara. Bila berbeda dengan isi di bawah, yang ini yang berlaku. Cerita terbaru hanya ada di berkas SPOILER.
+
 Tanggal: 24 Desember 2026
 Status: arah disetujui pemilik (Godot + C++, rancangan, unduhan, gang Sukabirus lebih dulu)
 Penanda: **[kamu]** = diminta pemilik. **[usulan]** = pilihan penulis, boleh dikoreksi.

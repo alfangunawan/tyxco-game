@@ -1,5 +1,7 @@
 # Desain bab 2: KAMAR 13
 
+> Naskah dan kamera bab ini sudah berubah setelah uji main pertama. Lihat catatan di rancangan utama.
+
 Tanggal: 24 Desember 2026
 Penanda: **[kamu]** = diminta pemilik. **[usulan]** = pilihan penulis, boleh dikoreksi.
 Isi twist ada di `2026-12-24-titip-absen-SPOILER.md`.

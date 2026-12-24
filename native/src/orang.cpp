@@ -77,7 +77,7 @@ void Orang::gerak(const std::string &k, float laju, float lebur, float fase) {
 	pemutar->play(String("g/") + k.c_str(), klip.empty() ? 0 : lebur); if (fase >= 0) pemutar->seek(fase * pemutar->get_current_animation_length(), true); klip = k;
 }
 void Orang::maju(float dt) {
-	pemutar->advance(dt); if (kini < .004f && mau <= 0) return;
+	pemutar->advance(dt * laju_klip); if (kini < .004f && mau <= 0) return;
 	kini = dekati(kini, mau, 3.5f, dt);
 	Transform3D g = rangka->get_global_transform(), h = rangka->get_bone_global_pose(kepala); V3 d = g.xform_inv(sasaran) - h.origin;
 	float y = jepit(std::atan2(d.x, d.z), -1.15f, 1.15f), x = jepit(std::atan2(-(d.y - .12f), std::hypot(d.x, d.z)), -.5f, .5f); yaw = dekati(yaw, y, 5, dt); pitch = dekati(pitch, x, 5, dt);
@@ -85,7 +85,7 @@ void Orang::maju(float dt) {
 }
 V3 Orang::tulang(const std::string &n) const { int b = rangka->find_bone(String(awalan.c_str()) + " " + n.c_str()); return rangka->get_global_transform().xform(rangka->get_bone_global_pose(b).origin); }
 Basis Orang::putaran(const std::string &n) const { int b = rangka->find_bone(String(awalan.c_str()) + " " + n.c_str()); if (b < 0) return Basis(); return (rangka->get_global_transform().basis * rangka->get_bone_global_pose(b).basis * rangka->get_bone_global_rest(b).basis.inverse()).orthonormalized(); }
-void Orang::lipat(const std::string &n, V3 s) { int b = rangka->find_bone(String(awalan.c_str()) + " " + n.c_str()); if (b < 0) return; Transform3D gb = rangka->get_bone_global_pose(b), gp = rangka->get_bone_global_pose(rangka->get_bone_parent(b)); rangka->set_bone_pose_rotation(b, (gp.basis.inverse() * Basis::from_euler(s) * gb.basis).get_rotation_quaternion()); }
+void Orang::lipat(const std::string &n, V3 s) { int b = rangka->find_bone(String(awalan.c_str()) + " " + n.c_str()); if (b < 0) return; if (n.find("Jaw") != std::string::npos) rangka->set_bone_pose_rotation(b, rangka->get_bone_rest(b).basis.get_rotation_quaternion()); /* klip tidak menggerakkan rahang, tanpa ini putarannya menumpuk */ Transform3D gb = rangka->get_bone_global_pose(b), gp = rangka->get_bone_global_pose(rangka->get_bone_parent(b)); rangka->set_bone_pose_rotation(b, (gp.basis.inverse() * Basis::from_euler(s) * gb.basis).get_rotation_quaternion()); }
 void Orang::panjang(const std::string &n, float k) { int b = rangka->find_bone(String(awalan.c_str()) + " " + n.c_str()); if (b >= 0) rangka->set_bone_pose_position(b, rangka->get_bone_rest(b).origin * k); }
 void Orang::warnai(const Ref<Material> &b, const Ref<Material> &k, const Ref<Material> &r) { for (int i = 0; i < rangka->get_child_count(); i++) if (auto *m = Object::cast_to<MeshInstance3D>(rangka->get_child(i))) { Ref<Mesh> mm = m->get_mesh(); for (int s = 0; s < mm->get_surface_count(); s++) { String n = mm->surface_get_material(s)->get_name().to_lower(); m->set_surface_override_material(s, n.contains("opacity") ? r : n.contains("head") ? k : b); } } }
 void Orang::pegang(Node3D *b, bool kanan, Transform3D t) { BoneAttachment3D *a = memnew(BoneAttachment3D); rangka->add_child(a); a->set_bone_name(String(awalan.c_str()) + (kanan ? " R Hand" : " L Hand")); a->add_child(b); b->set_transform(t); benda.push_back(a); }

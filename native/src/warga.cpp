@@ -13,17 +13,17 @@ const std::map<std::string, std::vector<std::string>> CELOTEH = {
 	{ "goreng", { "Gorengannya lima ribu, campur.", "Bakwannya masih panas." } },
 	{ "es", { "Cendolnya jangan pakai es. Dingin pisan malam ini." } },
 	{ "jagung", { "Pedas manis dua.", "Jagungnya tinggal ini, Teh." } },
-	{ "bunga", { "Melatinya buat siapa, Teh?", "Banyak yang cari kembang malam ini.", "Empat puluh hari teh cepat, ya." } },
+	{ "bunga", { "Kembangnya diborong lagi?", "Banyak yang cari kembang malam ini." } },
 	{ "buah", { "Jeruknya manis, coba dulu.", "Sekilo dua puluh." } },
 	{ "baju", { "Yang hitam ada ukuran L?", "Jaketnya masih bagus." } },
-	{ "warteg", { "Nasinya setengah, Bu.", "Orek sama telur balado.", "Kursi yang itu jangan didudukin, katanya." } },
-	{ "warkop", { "Kopinya satu lagi, Mang.", "Bimbingan diundur lagi. Lagi.", "Lantai tiga belas itu dikunci sekarang.", "Katanya liftnya belum dibenerin." } },
+	{ "warteg", { "Nasinya setengah, Bu.", "Orek sama telur balado.", "Itu yang suka ngobrol sendiri di pojok, kan?" } },
+	{ "warkop", { "Kopinya satu lagi, Mang.", "Bimbingan diundur lagi. Lagi.", "Lantai tiga belas dikunci sejak kejadian itu.", "Jangan dilihatin. Pura-pura ngobrol." } },
 	{ "makan", { "Pangsitnya tambah.", "Besok kelas pagi, euy." } },
-	{ "tanjakan", { "Gepreknya level tiga.", "Dari sini kelihatan kampus, ya.", "Lampu lantai tiga belas nyala terus." } },
-	{ "lapangan", { "Tadi ada yang lewat?", "Kok merinding, ya.", "Udah hari ke-40, gang ini masih sepi rasanya." } },
-	{ "pohon", { "Pulang, yuk. Udah malam.", "Kamu dengar ada yang manggil?" } },
-	{ "jalan", { "Dingin banget di sebelah sini.", "Katanya absennya masih keisi.", "Jangan lewat sana, gelap.", "Udah jam berapa, sih?", "Tugas besar minggu depan, aduh." } },
-	{ "fotokopi", { "Jilidnya biru, bukan hijau.", "Dua rangkap, Mang." } }, { "kelontong", { "Token listriknya lima puluh.", "Kopi saset satu renceng." } }, { "konter", { "Paket malamnya masih ada?", "Nomornya aktif, tapi nggak pernah diangkat." } },
+	{ "tanjakan", { "Gepreknya level tiga.", "Dari sini kelihatan kampus, ya.", "Tuh, yang tiap malam berdiri di sini." } },
+	{ "lapangan", { "Tadi ada yang lewat?", "Kok merinding, ya.", "Sst. Orangnya lewat." } },
+	{ "pohon", { "Pulang, yuk. Udah malam.", "Kasihan, ya. Masih nyari juga." } },
+	{ "jalan", { "Dingin banget di sebelah sini.", "Matanya kayak nggak tidur berhari-hari.", "Jangan lewat sana, gelap.", "Udah jam berapa, sih?", "Tugas besar minggu depan, aduh." } },
+	{ "fotokopi", { "Jilidnya biru, bukan hijau.", "Dua rangkap, Mang." } }, { "kelontong", { "Token listriknya lima puluh.", "Kopi saset satu renceng." } }, { "konter", { "Paket malamnya masih ada?", "Jam sebelas tutup, ya. Yang itu keburu lewat." } },
 };
 const Color HP_CAHAYA(.6f, .78f, 1);
 } // namespace
@@ -94,7 +94,7 @@ V3 Kota::dorong(V3 p) {
 }
 
 void Kota::maju(float dt, V3 mata, V3 depan, V3 raka, float laju_raka) {
-	bingkai++; jeda_celetuk -= dt;
+	bingkai++; jeda_celetuk -= dt; if (beku > 0) { beku -= dt; jeda_celetuk = std::max(jeda_celetuk, 5.f); if (!kosong) for (Warga &w : isi) { w.o->laju_klip = 0; w.o->toleh(raka + V3(0, 1.5f, 0), 1); if ((w.pos - mata).length() < 45) w.o->maju(dt); if (beku <= 0) w.o->laju_klip = 1; } return; }
 	if (!kosong) for (Warga &w : isi) {
 		w.sejak += dt; V3 d = w.pos - mata; float jarak = d.length(); bool depan_mata = d.dot(depan) > -2;
 		if (!w.rute.empty()) {
@@ -102,11 +102,8 @@ void Kota::maju(float dt, V3 mata, V3 depan, V3 raka, float laju_raka) {
 			V3 sisi(std::cos(w.hadap), 0, -std::sin(w.hadap)); w.o->akar->set_transform(letak(w.pos + sisi * w.geser, w.hadap));
 		} else if ((w.ganti -= dt) < 0 && w.bicara <= 0) { w.ganti = acak.r(6, 16); w.o->gerak(w.klip[acak.i(int(w.klip.size()))], acak.r(.92f, 1.08f), .6f); }
 		w.bicara -= dt;
-		// Merinding saat Raka lewat, lalu menoleh ke arah lain. Tidak pernah ke matanya.
-		V3 r = raka - w.pos; float dekat = std::hypot(r.x, r.z); if (!w.tokoh) {
-			if (dekat < 1.3f && w.dingin <= 0 && acak.i(200) == 0) w.dingin = 1;
-			if (w.dingin > 0) { w.dingin -= dt * .28f; V3 jauh = w.pos + V3(-r.z, 1.6f, r.x).normalized() * 3 - r * .6f + V3(0, 1.4f, 0); w.o->toleh(jauh, w.dingin > .25f ? .8f : 0); } else w.o->toleh(V3(), 0);
-		} else w.o->toleh(raka + V3(0, 1.6f, 0), dekat < 5 ? .95f : 0);
+		// Orang yang lewat dekat menatap pemain sedikit terlalu lama.
+		V3 r = raka - w.pos; float dekat = std::hypot(r.x, r.z); w.o->toleh(raka + V3(0, 1.5f, 0), dekat < (w.tokoh ? 5.f : w.jenis == "jual" ? 4.2f : 2.6f + (w.nomor % 5) * .9f) ? .95f : 0);
 		if (dekat < 3.2f && jeda_celetuk < 0 && !w.tokoh && w.bicara <= 0 && acak.i(40) == 0) { auto it = CELOTEH.find(w.ket); if (it != CELOTEH.end() && celetuk) { celetuk(it->second[acak.i(int(it->second.size()))], w.pos); jeda_celetuk = acak.r(7, 13); } }
 		w.o->tampil(jarak < 75); if (jarak >= 75) continue;
 		int tiap = !depan_mata ? 8 : jarak < 14 ? 1 : jarak < 28 ? 2 : jarak < 45 ? 4 : 6; if ((bingkai + w.nomor) % tiap == 0) { w.o->maju(w.sejak); w.sejak = 0; }
@@ -118,7 +115,7 @@ void Kota::maju(float dt, V3 mata, V3 depan, V3 raka, float laju_raka) {
 	}
 	// Kucing: mendekat kalau Raka diam.
 	Kucing &c = kucing; c.t += dt; V3 r = raka - c.pos; r.y = 0; float jr = r.length(); c.diam -= dt; c.manja -= dt;
-	if (jr < 9.1f && laju_raka < .4f && jr > 1.0f && (c.diam < 0 || jr > 4)) c.tujuan = raka - r.normalized() * .85f; else if (jr > 9 && c.diam < 0 && (c.pos - c.tujuan).length() < .3f) { c.tujuan = V3(acak.r(-17, -6), 0, acak.r(-3, -1.4f)); c.diam = acak.r(5, 12); }
+	if (jr < 9.1f && laju_raka < .4f && jr > 2.4f && (c.diam < 0 || jr > 4)) c.tujuan = raka - r.normalized() * 2.2f; else if (jr > 9 && c.diam < 0 && (c.pos - c.tujuan).length() < .3f) { c.tujuan = V3(acak.r(-17, -6), 0, acak.r(-3, -1.4f)); c.diam = acak.r(5, 12); }
 	V3 a = c.tujuan - c.pos; a.y = 0; float s = a.length(); float mau = s > .15f ? std::min(s * 1.6f, jr < 6 ? 1.3f : .6f) : 0; c.laju = dekati(c.laju, mau, 5, dt); if (s > .15f) { c.hadap = sudut_dekat(c.hadap, std::atan2(a.x, a.z), 5, dt); c.pos += V3(std::sin(c.hadap), 0, std::cos(c.hadap)) * c.laju * dt; } else if (jr < 4) c.hadap = sudut_dekat(c.hadap, std::atan2(r.x, r.z), 2, dt);
 	c.pos.y = pijak(c.pos.x, c.pos.z); c.akar->set_transform(letak(c.pos, c.hadap)); float w = jepit(c.laju / .8f); for (int i = 0; i < 4; i++) c.kaki[i]->set_rotation(V3(std::sin(c.t * 9 * (.6f + c.laju * .5f) + (i == 0 || i == 3 ? 0 : PI)) * .55f * w, 0, 0)); c.ekor->set_rotation(V3(std::sin(c.t * 1.3f) * .15f, 0, std::sin(c.t * 1.9f) * .35f)); float ty = jr < 5 ? jepit(std::remainder(std::atan2(r.x, r.z) - c.hadap, 2 * PI), -1, 1) : std::sin(c.t * .5f) * .5f; c.kepala->set_rotation(V3(jr < 5 ? -.35f : std::sin(c.t * .7f) * .1f, ty, c.manja > 0 ? std::sin(c.t * 6) * .2f : 0));
 }

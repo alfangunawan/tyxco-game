@@ -1,11 +1,11 @@
 # Titip Absen
 
-Game horor misteri orang ketiga tentang mahasiswa Telkom University, ditulis dengan C++ (Godot 4.8, GDExtension).
+Game horor misteri orang pertama tentang mahasiswa Telkom University, ditulis dengan C++ (Godot 4.8, GDExtension).
 Naya hilang empat puluh hari lalu, tetapi absennya tetap terisi setiap pukul 23.17. Malam ini Raka mencari siapa yang mengisinya.
 Cerita, tokoh, dan kejadian di sini rekaan.
 
 Yang sudah bisa dimainkan: bab 1 (gang Sukabirus di malam pasar) dan bab 2 (Kos Putri Seruni). Bab 3 sampai 5 baru berupa rancangan di `docs/superpowers/specs`.
-Makhluk di bab 2 dibuat di Tripo dan dibaca dari `game/aset/monster/monster.glb`. Berkas itu tidak ikut git; kalau tidak ada, game memakai model sementara. Cara membuat dan menggantinya ada di `docs/monster/PROMPT-TRIPO.md`.
+Makhluk di bab 2 dibuat di Tripo dan dibaca dari `game/aset/monster/monster.glb`. Berkas itu tidak ikut git; kalau tidak ada, game memakai model sementara. Rahang dan rambutnya diberi tulang oleh `tools/blender/hidupkan.py`. Cara membuat dan menggantinya ada di `docs/monster/PROMPT-TRIPO.md`.
 **Berkas berakhiran `SPOILER` membuka seluruh jalan cerita.**
 
 ## Menjalankan
@@ -37,6 +37,18 @@ python tools/bunyi_bab2.py      # musik dan bunyi bab 2
 bash tools/bangun.sh            # kompilasi C++ ke game/bin
 ```
 
+Pocong dan tangan pemain dibuat skrip di `tools/blender`, dan muka pocong oleh `tools/muka_pocong.py`. Cara memanggilnya ada di baris pertama tiap skrip. Setelah menambah tekstur, jalankan Godot sekali dengan `--headless --path game --import`.
+
+### Suara dialog
+
+Tanpa berkas suara, game tetap jalan dengan teks saja.
+
+1. Tulis `GEMINI_API_KEY=...` di `.env.local` (tidak ikut git).
+2. `node tools/suara_dialog.mjs` menghitung jumlah ucapan dan perkiraan biaya tanpa menghubungi Google.
+3. `node tools/suara_dialog.mjs --contoh` merekam satu kalimat per tokoh, lalu `--buat` merekam sisanya. Berhenti sendiri pada Rp10.000.
+
+Hasilnya ada di `game/aset/dialog`. Kalimat yang diubah di kode otomatis direkam lagi pada `--buat` berikutnya.
+
 Alat (Godot 4.8, godot-cpp, w64devkit) ditaruh di `.tools/`.
 
 | Uji | Isi |
@@ -46,6 +58,7 @@ Alat (Godot 4.8, godot-cpp, w64devkit) ditaruh di `.tools/`.
 | `-- --uji <folder> --tahap 10` | Bot memainkan bab 2 sampai tamat. `DAMAI=1` mematikan makhluknya saat teka-teki listrik |
 | `-- --kendali` | Tombol dan mouse lewat jalur masukan asli. Dengan `--tahap 12`: tombol bab 2 |
 | `-- --ui <folder>` | Potret semua layar antarmuka |
+| `bash tools/adegan.sh <folder> <nama:tahap> ...` | Memotret satu kejadian berurutan. Bab 2: `monster`, `sentuh`, `kejar`, `pocong`, `bak` (tahap 12), `seberang` (10), `depan` (15). Bab 1: `gang`, `sekilas`, `hening` (1), `gadis` (4) |
 | `-- --ukur` | Fps di dua belas titik |
 
 Argumen setelah `--` diberikan ke `Godot_v4.8-stable_win64_console.exe --path game`.

@@ -12,7 +12,7 @@ public:
 	/** Memutar klip dari aset/gerak. `fase` 0..1 menentukan awal; -1 = dari awal. */
 	void gerak(const std::string &klip, float laju = 1, float lebur = .35f, float fase = -1);
 	/** Memajukan gerak. Dipanggil sekali per frame, atau lebih jarang untuk yang jauh. */
-	void maju(float dt);
+	void maju(float dt); float laju_klip = 1; // 0 = membeku, tolehan tetap jalan
 	/** Menoleh ke titik dunia; kuat 0 berarti melepas. */
 	void toleh(V3 ke, float kuat) { sasaran = ke; mau = kuat; }
 	V3 tulang(const std::string &nama) const;

@@ -1,45 +1,43 @@
 # SPOILER: twist TITIP ABSEN
 
-Jangan dibaca sebelum memainkan bab 5.
+Jangan dibaca sebelum memainkan bab 5. Versi kedua: twist versi pertama ("Raka sudah mati") terlalu mudah ditebak.
 
 ## Inti
-Di lantai 13 TULT ada yang mengabsen. Siapa yang namanya dipanggil lalu dijawab "hadir", ikut.
-Empat puluh malam lalu, saat listrik kampus padam pukul 23.17, nama yang dipanggil adalah **Naya**.
-Raka, yang sudah berjanji menitipkan absennya, menjawab "hadir" untuknya. Pintu lift terbuka tanpa kabin.
-Raka meninggal di tempat Naya. Titip absen yang sesungguhnya adalah itu.
+Tubuh yang dimainkan sejak menit pertama adalah tubuh **Naya**. Suara yang terdengar sebagai pikiran "Raka" adalah sesuatu yang menumpang.
+Tiap malam pukul 23.17, sudah empat puluh malam, ia bangun di tubuh Naya dan berjalan ke kamar 13 untuk mengisi absen.
+Makhluk yang mengejar adalah **Raka yang asli**: jatuh di lubang lift TULT saat menjawab "hadir" untuk Naya, dan sejak itu berusaha mengusir penumpangnya.
 
-Sejak malam itu ada dua daftar yang keliru, dan keduanya saling menahan:
-- Di daftar kampus, Naya terus mengisi absen Raka karena belum rela. Tiap "hadir" memanggil Raka kembali ke pukul 23.17.
-- Di daftar lantai 13, nama Naya tercatat hadir, padahal yang datang Raka. Malam ke-40 daftar itu dicocokkan.
+Pembalikan kedua: suara itu juga bukan Raka. Ia yang di lantai 13, tidak punya nama, dan hidup dari menjawab "hadir" untuk nama yang bukan miliknya. Nama Raka hanya nama terakhir yang ia pakai.
 
-## Tangga twist
-Tebakan yang paling mudah ("Raka sudah mati") sengaja dibuka lebih awal, di akhir bab 2, lalu dibalik lagi.
+## Tangga tebakan
+Setiap tebakan yang wajar dibenarkan sebentar, lalu dipatahkan.
 
-| Bab | Twist |
-|---|---|
-| 2 | Kamar 13 tidak ada bagi mata. Hanya kamera HP yang melihat pintunya. |
-| 2 | Yang mengisi absen Naya tiap malam: HP Raka sendiri. |
-| 2 | Raka sudah masuk kamar ini 39 kali. Dinding di balik lemari penuh tulisan tangannya, 39 bungkus rokok yang sama. |
-| 2 | Makhluk yang mengejarnya adalah Raka yang pernah menjawab panggilan. Mata melihat monster, foto melihat jaketnya sendiri. |
-| 2 | Selebaran 40 hari itu miliknya. Yang meninggal Raka. |
-| 2 | Absen Raka juga selalu "Hadir". Diisi oleh Naya. Naya tidak pernah hilang. |
-| 3 | Sosok bercahaya putih yang ia hindari sejak bab 1 adalah Naya yang masih hidup, membawa senter. Tiap kali Raka lari darinya, ia menambah satu malam lagi. |
-| 4 | Di Tokong Nanas absen dibacakan. Semua yang duduk di kelas menjawab untuk orang lain. Pak Udin menjawab untuk Dika, anaknya, tahun '98, dan ternyata terlambat. Lalu terdengar nama yang dulu dijawab Raka: Naya. |
-| 5 | Naya naik ke lantai 13 untuk mengambil tempatnya kembali. Kecelakaan itu pertukaran. |
-
-## Ending
-- **Hadir (untuk Naya lagi):** Naya selamat dan lupa. Raka menjadi yang ke-40. Bab 1 dimulai lagi, dan makhluk di kos bertambah satu.
-- **Diam:** daftar dicocokkan. Naya yang dijemput. Jam bergerak ke 23.18.
-- **Menyebut namanya sendiri:** "Raka Praditya. Hadir." Untuk pertama kali ia menjawab atas namanya. Baris Naya menjadi Alpa, baris Raka ditutup. Subuh.
+| Kapan | Yang dikira pemain | Kenyataannya |
+|---|---|---|
+| Bab 1 | Warga menyembunyikan sesuatu soal Naya | Mereka takut, karena yang bertanya soal Naya memakai wajah Naya |
+| Bab 1 | Hantu gadis mengincar pemain | Seruni mencari yang menumpang, bukan Naya |
+| Tengah bab 2 | "R.P. jatuh di lubang lift": jadi aku sudah mati | Yang mati Raka. Yang berpikir begitu bukan dia |
+| Tengah bab 2 | Raka mengurung Naya | Naya sendiri yang minta dikurung supaya tidak bisa berjalan malam-malam |
+| Akhir bab 2 | Foto akan membuktikan sesuatu di kamar | Kamera depan memperlihatkan siapa yang memegang HP |
+| Penutup bab 2 | Itu Raka yang merasuki Naya | "Raka itu yang berdiri di belakangmu" |
 
 ## Petunjuk yang adil
-- Orang hidup tidak pernah menjawab Raka, tidak menatapnya, tidak menyebut "kamu". Yang menjawab hanya Pak Udin, Dika, dan kucing.
-- Uang yang ia bayarkan berubah menjadi daun kering di kaleng Bu Euis.
-- Peringatan di bungkus rokok, HP 0% yang menyala, jam 23:17, pesan centang satu, piring kedua Bu Danis.
-- "Yang satu ini empat puluh hari nggak diambil-ambil", hoodie abu-abu yang dititipkan, joknya berdebu, kosnya digembok baru.
-- Makhluk itu berbau cengkih, memakai sandal sebelah, dan berhenti tiap mendengar musik kotak Naya.
-- Tulisan di rekap absen: "Kok aku kenal tulisannya."
+- Pedagang heran dengan pesanannya: minta tanpa mi padahal biasanya banyak, kacang padahal alergi, sepuluh tusuk yang kemarin tidak dimakan.
+- Pak Udin: "Disuruh kamu." Dika: "Kakak dua, ya?"
+- Tangan, lengan jaket, dan bayangan pemain sejak awal bukan milik laki-laki. Tidak ada cermin yang utuh.
+- 39 bungkus garpit, tulisan yang makin rapi "kayak orang belajar", catatan di dinding.
+- Raka menyebut kupluk hitam saat menanyakan Naya, dan pemain disuruh membuka kupluknya.
+- Orang yang lewat menatap pemain. Seisi alun-alun bisa berhenti dan menoleh bersamaan.
 
-## Aturan naskah bab 2
-- Makhluk di depan pemain disebut "yang itu" atau "dia". Jangan menyebut jaket atau rambutnya sebelum foto terakhir.
-- Suara di balik pintu kamar 13 terdengar seperti Naya. Yang menirunya adalah makhluk itu.
+## Label pembicara
+`Raka` = suara penumpang. `Naya` = pemilik tubuh. `Suara di pintu` = makhluk itu, memakai suara yang dikenal. `Di belakangmu` = Raka asli. `???` = penumpang saat tidak lagi menyamar.
+
+## Bab 3 sampai 5 (garis besar)
+- **Bab 3:** Naya memegang kendali siang hari, penumpang malam hari. Pemain berganti pihak dan menghapus jejak yang ia buat sendiri.
+- **Bab 4:** kursi 13, tahun 1998. Siapa yang pertama kali absennya dititipkan, dan mengapa ia tidak punya nama. Pak Udin tahu, dan Dika bukan anak yang hidup.
+- **Bab 5:** lantai 13. Tiga pilihan: menjawab untuk Naya (penumpang menetap), diam (Naya dicatat), atau memberi yang tak bernama itu namanya sendiri.
+
+## Aturan naskah
+- Makhluk disebut "dia" atau "yang itu". Jangan menyebut siapa sebelum foto terakhir.
+- Pemain tidak pernah disapa "Mas" atau "Bang".
+- Kalimat `Raka` tidak pernah berbohong secara langsung. Ia hanya tidak menyebut yang janggal.

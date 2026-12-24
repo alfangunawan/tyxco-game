@@ -30,4 +30,5 @@
 | Bunyi lain (panggilan, jantung, dengung, guntur, angin, padam, meong, sate, trafo, jepret, senter, tegang) | Dibuat sendiri dengan `tools/siapkan_aset.py` | Keluaran sendiri |
 | Musik, suasana, dan bunyi bab 2 | Disintesis sendiri dengan `tools/bunyi_bab2.py` | Keluaran sendiri |
 | Model makhluk bab 2 (`game/aset/monster`) | Dibuat dengan Tripo AI, tripo3d.ai (HD v2.5, paket gratis) | Keterangan Tripo soal hasil paket gratis tidak seragam (CC BY 4.0 atau nonkomersial). Pastikan dulu sebelum game dijual |
+| Pocong, kain kafan, tangan pemain, senter, rokok | Dibuat sendiri dengan skrip di `tools/blender` dan `tools/muka_pocong.py`. Muka pocong diolah dari tekstur Microsoft Rocketbox | Keluaran sendiri; bagian Rocketbox MIT |
 | Godot Engine 4.8 dan godot-cpp | godotengine.org | MIT |
