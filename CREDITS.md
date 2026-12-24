@@ -29,4 +29,5 @@
 | Musik malam | Sama dengan versi web di atas (Google Lyria) | Keluaran sendiri |
 | Bunyi lain (panggilan, jantung, dengung, guntur, angin, padam, meong, sate, trafo, jepret, senter, tegang) | Dibuat sendiri dengan `tools/siapkan_aset.py` | Keluaran sendiri |
 | Musik, suasana, dan bunyi bab 2 | Disintesis sendiri dengan `tools/bunyi_bab2.py` | Keluaran sendiri |
+| Model makhluk bab 2 (`game/aset/monster`) | Dibuat dengan Tripo AI, tripo3d.ai (HD v2.5, paket gratis) | Keterangan Tripo soal hasil paket gratis tidak seragam (CC BY 4.0 atau nonkomersial). Pastikan dulu sebelum game dijual |
 | Godot Engine 4.8 dan godot-cpp | godotengine.org | MIT |

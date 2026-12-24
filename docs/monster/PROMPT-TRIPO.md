@@ -24,6 +24,14 @@ cartoon, stylized, anime, chibi, cute, low poly look, extra limbs, extra fingers
 1. Simpan sebagai `game/aset/monster/monster.glb`.
 2. Jalankan `Main.bat`. Game membaca berkas itu langsung, tidak perlu diimpor.
 
+GLB dari Tripo Studio biasanya terkompresi (Meshopt) dan tidak terbaca Godot. Buka dulu:
+```
+node tools/buka_glb.mjs unduhan.glb game/aset/monster/monster.glb
+```
+Arah hadap dan kecepatan langkah dibaca otomatis dari animasinya.
+
+Paket gratis hanya bisa mengekspor model HD v2.5. Model yang terpasang dibuat dengan versi itu; `pratinjau-tripo.jpg` adalah percobaan v3.1 yang tidak bisa diekspor.
+
 Kalau animasi terpisah menjadi beberapa file, simpan semuanya di folder itu dengan nama `monster.glb`, `jalan.glb`, `lari.glb`, `diam.glb`.
 Tanpa animasi pun tetap jalan, geraknya dibuat oleh kode (terseret dan tersentak).
 Tinggi disamakan otomatis menjadi 2,15 m, jadi skala dari Tripo bebas.

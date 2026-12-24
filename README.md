@@ -5,7 +5,7 @@ Naya hilang empat puluh hari lalu, tetapi absennya tetap terisi setiap pukul 23.
 Cerita, tokoh, dan kejadian di sini rekaan.
 
 Yang sudah bisa dimainkan: bab 1 (gang Sukabirus di malam pasar) dan bab 2 (Kos Putri Seruni). Bab 3 sampai 5 baru berupa rancangan di `docs/superpowers/specs`.
-Makhluk di bab 2 memakai model sementara. Cara menggantinya dengan model buatan sendiri ada di `docs/monster/PROMPT-TRIPO.md`.
+Makhluk di bab 2 dibuat di Tripo dan dibaca dari `game/aset/monster/monster.glb`. Berkas itu tidak ikut git; kalau tidak ada, game memakai model sementara. Cara membuat dan menggantinya ada di `docs/monster/PROMPT-TRIPO.md`.
 **Berkas berakhiran `SPOILER` membuka seluruh jalan cerita.**
 
 ## Menjalankan
