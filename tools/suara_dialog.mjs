@@ -189,7 +189,8 @@ async function mulai() {
   let diam = false
   const layar = new Writable({ write: (c, e, ok) => { if (!diam) process.stdout.write(c, e); ok() } })
   const rl = createInterface({ input: process.stdin, output: layar, terminal: process.stdin.isTTY }), baris = rl[Symbol.asyncIterator]()
-  rl.on('SIGINT', () => { console.log('\ndibatalkan'); process.exit(1) })
+  let batal = 0 // menyalin teks dengan Ctrl+C tidak boleh menghentikan rekaman
+  rl.on('SIGINT', () => { if (Date.now() - batal < 3000) { console.log('\ndibatalkan'); process.exit(1) } batal = Date.now(); console.log('\nTekan Ctrl+C sekali lagi untuk berhenti.') })
   const tanya = async (q, rahasia) => { process.stdout.write(q); diam = !!rahasia; const { value } = await baris.next(); diam = false; if (rahasia) console.log(); return (value ?? '').trim() }
   if (!process.env.GEMINI_API_KEY && existsSync('.env.local')) process.loadEnvFile('.env.local')
   if (!process.env.GEMINI_API_KEY) {
