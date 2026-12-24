@@ -25,6 +25,9 @@ public:
 	void hentikan_ruang() { for (auto *p : ruang) p->stop(); }
 private:
 	Ref<AudioStream> muat(const std::string &nama, bool ulang);
+	/** Bila ada nama_1, nama_2, ... pilih satu secara acak, tidak dua kali berturut-turut. */
+	const std::string &pilih(const std::string &nama);
+	struct Ragam { std::vector<std::string> n; int akhir = -1; }; std::map<std::string, Ragam> ragam;
 	struct Lapis { AudioStreamPlayer *p; float kini, mau, laju; };
 	struct Sumber { AudioStreamPlayer3D *p; float keras; };
 	std::map<std::string, Ref<AudioStream>> isi;

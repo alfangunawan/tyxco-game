@@ -20,12 +20,16 @@ Ref<AudioStream> Suara::muat(const std::string &nama, bool ulang) {
 	if (ulang) { s = s->duplicate(); if (auto *o = Object::cast_to<AudioStreamOggVorbis>(s.ptr())) o->set_loop(true); }
 	isi[k] = s; return s;
 }
+const std::string &Suara::pilih(const std::string &nama) {
+	auto it = ragam.find(nama); if (it == ragam.end()) { Ragam q; for (int i = 1; ResourceLoader::get_singleton()->exists(String("res://aset/bunyi/") + nama.c_str() + "_" + String::num_int64(i) + ".ogg"); i++) q.n.push_back(nama + "_" + std::to_string(i)); if (q.n.empty()) q.n.push_back(nama); it = ragam.emplace(nama, q).first; }
+	Ragam &q = it->second; const int j = int(q.n.size()); int i = j > 1 ? int(UtilityFunctions::randi() % (q.akhir < 0 ? j : j - 1)) : 0; if (j > 1 && q.akhir >= 0 && i >= q.akhir) i++; q.akhir = i; return q.n[i];
+}
 float Suara::dialog(const std::string &siapa, const std::string &teks) {
 	uint32_t h = 2166136261u; for (unsigned char c : siapa + "|" + teks) h = (h ^ c) * 16777619u; char q[16]; std::snprintf(q, sizeof q, "%08x", h); String f = String("res://aset/dialog/") + q + ".ogg"; mulut->stop(); static bool catat = OS::get_singleton()->has_environment("CATAT"); bool ada = FileAccess::file_exists(f); if (catat) UtilityFunctions::print(ada ? "[dialog] ada " : "[dialog] belum ", q, " ", U(siapa), "|", U(teks)); if (!ada) return 0;
 	Ref<AudioStreamOggVorbis> s = AudioStreamOggVorbis::load_from_file(f); if (s.is_null()) return 0; mulut->set_stream(s); mulut->set_volume_db(0); mulut->play(); return float(s->get_length());
 }
-void Suara::putar(const std::string &n, float keras, float nada) { auto *p = datar[a++ % datar.size()]; p->set_stream(muat(n, false)); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }
-void Suara::di(const std::string &n, V3 o, float keras, float jangkau, float nada) { auto *p = ruang[b++ % ruang.size()]; p->set_stream(muat(n, false)); p->set_position(o); p->set_unit_size(jangkau * .22f); p->set_max_distance(jangkau * 2.2f); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }
+void Suara::putar(const std::string &n, float keras, float nada) { auto *p = datar[a++ % datar.size()]; p->set_stream(muat(pilih(n), false)); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }
+void Suara::di(const std::string &n, V3 o, float keras, float jangkau, float nada) { auto *p = ruang[b++ % ruang.size()]; p->set_stream(muat(pilih(n), false)); p->set_position(o); p->set_unit_size(jangkau * .22f); p->set_max_distance(jangkau * 2.2f); p->set_volume_db(db(keras)); p->set_pitch_scale(nada); p->play(); }
 void Suara::lapis(const std::string &n, float keras, float laju) {
 	auto it = lapisan.find(n);
 	if (it == lapisan.end()) { if (keras <= 0) return; auto *p = memnew(AudioStreamPlayer); if (n.rfind("musik", 0) && n != "jantung" && n != "napas" && n != "terengah") p->set_bus("Dunia"); induk->add_child(p); p->set_stream(muat(n, true)); p->set_volume_db(-80); p->play(); it = lapisan.emplace(n, Lapis{ p, 0, 0, 1 }).first; }

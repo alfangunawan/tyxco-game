@@ -29,6 +29,8 @@
 | Musik malam | Sama dengan versi web di atas (Google Lyria) | Keluaran sendiri |
 | Bunyi lain (panggilan, jantung, dengung, guntur, angin, padam, meong, sate, trafo, jepret, senter, tegang) | Dibuat sendiri dengan `tools/siapkan_aset.py` | Keluaran sendiri |
 | Musik, suasana, dan bunyi bab 2 | Disintesis sendiri dengan `tools/bunyi_bab2.py` | Keluaran sendiri |
+| Bunyi horor berakhiran angka, `gerbang`, `neraka`, `perut`, `jerit_pocong` (geraman, jeritan, retak tulang, napas, tetesan, suasana) | "Horror Sound Effects Library" oleh Little Robot Sound Factory, [opengameart.org](https://opengameart.org/content/horror-sound-effects-library) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Diubah: nada, tumpukan, gema, dan keras |
+| Lapisan jeritan hantu gadis dan pocong | "80 CC0 creature SFX" oleh rubberduck, [opengameart.org](https://opengameart.org/content/80-cc0-creature-sfx) | CC0 |
 | Model makhluk bab 2 (`game/aset/monster`) | Dibuat dengan Tripo AI, tripo3d.ai (HD v2.5, paket gratis) | Keterangan Tripo soal hasil paket gratis tidak seragam (CC BY 4.0 atau nonkomersial). Pastikan dulu sebelum game dijual |
 | Pocong, kain kafan, tangan pemain, senter, rokok | Dibuat sendiri dengan skrip di `tools/blender` dan `tools/muka_pocong.py`. Muka pocong diolah dari tekstur Microsoft Rocketbox | Keluaran sendiri; bagian Rocketbox MIT |
 | Godot Engine 4.8 dan godot-cpp | godotengine.org | MIT |

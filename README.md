@@ -34,6 +34,7 @@ Aset dan alat tidak ikut di repo.
 python tools/ambil_aset.py      # unduh aset, hampir 1 GB
 python tools/siapkan_aset.py    # ubah ke bentuk yang dibaca game
 python tools/bunyi_bab2.py      # musik dan bunyi bab 2
+python tools/bunyi_luar.py <folder wav> <folder ogg>   # variasi bunyi horor, paketnya ada di CREDITS.md
 bash tools/bangun.sh            # kompilasi C++ ke game/bin
 ```
 
@@ -61,7 +62,7 @@ Alat (Godot 4.8, godot-cpp, w64devkit) ditaruh di `.tools/`.
 | `bash tools/adegan.sh <folder> <nama:tahap> ...` | Memotret satu kejadian berurutan. Bab 2: `monster`, `sentuh`, `kejar`, `pocong`, `bak` (tahap 12), `seberang` (10), `depan` (15). Bab 1: `gang`, `sekilas`, `hening` (1), `gadis` (4) |
 | `-- --ukur` | Fps di dua belas titik |
 
-Argumen setelah `--` diberikan ke `Godot_v4.8-stable_win64_console.exe --path game`.
+Mode uji dibisukan, kecuali dengan `BUNYI=1`. Argumen setelah `--` diberikan ke `Godot_v4.8-stable_win64_console.exe --path game`.
 
 ---
 

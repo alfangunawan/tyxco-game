@@ -37,7 +37,7 @@ public:
 	void isap(); void beli(bool di_kos); void nyala_rokok(float dt);
 	void kata(std::vector<Ucap> u, V3 *arah = nullptr); void ucapkan(const Ucap &x);
 	/** Muka hantu dibawa ke depan mata: kamera, cahaya, bunyi. Arah dipilih yang tidak terhalang tembok. */
-	V3 sergap(V3 arah); void padam_muka() { lampu_muka->set_visible(false); }
+	V3 sergap(V3 arah, const char *jerit = "jerit"); void padam_muka() { lampu_muka->set_visible(false); }
 	/** Seluruh gang berhenti dan menatap. */
 	void hening(float t);
 	void gerak_pocong(float dt); void sekilas(float dt);
