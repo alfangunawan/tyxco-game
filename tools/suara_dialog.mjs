@@ -121,6 +121,12 @@ function kunci() {
   return k
 }
 class Habis extends Error {}
+/** Jatah harian yang habis: kapan boleh mencoba lagi. Undefined bila hanya batas per menit. */
+function harian(teks) {
+  const m = /retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/i.exec(teks), detik = m ? (m[1] ?? 0) * 3600 + (m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0
+  if (detik < 300 && !/per day/i.test(teks)) return
+  return detik ? `Coba lagi ${new Date(Date.now() + detik * 1000 + 60_000).toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Coba lagi besok.'
+}
 const JEDA = Number(process.env.JEDA ?? 6300) // sepuluh permintaan per menit
 let bebas = 0, janji = 0
 const giliran = () => { const at = Math.max(Date.now(), bebas); bebas = at + JEDA; return new Promise((ok) => setTimeout(ok, at - Date.now())) }
@@ -144,7 +150,8 @@ async function minta(u) {
         if (!a) throw new Error('jawaban tanpa audio')
         return Buffer.from(a.data, 'base64')
       }
-      const teks = await res.text(), lagi = res.status === 429 || res.status >= 500
+      const teks = await res.text(), besok = res.status === 429 ? harian(teks) : undefined, lagi = !besok && (res.status === 429 || res.status >= 500)
+      if (besok) throw new Habis(`jatah harian Google habis. ${besok} Yang sudah jadi aman dan tidak direkam ulang.`)
       if (!lagi || coba > 5) {
         const pesan = `${res.status} ${teks.replaceAll(kunci(), '***').slice(0, 300)}`, tolak = [401, 403].includes(res.status) || /API key/i.test(teks)
         throw new (res.status === 429 || tolak ? Habis : Error)(tolak ? `kunci ditolak Google: ${pesan}` : res.status === 429 ? `jatah Google habis, jalankan lagi nanti: ${pesan}` : pesan)
