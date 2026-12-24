@@ -44,9 +44,11 @@ Pocong dan tangan pemain dibuat skrip di `tools/blender`, dan muka pocong oleh `
 
 Tanpa berkas suara, game tetap jalan dengan teks saja.
 
-1. Tulis `GEMINI_API_KEY=...` di `.env.local` (tidak ikut git).
-2. `node tools/suara_dialog.mjs` menghitung jumlah ucapan dan perkiraan biaya tanpa menghubungi Google.
-3. `node tools/suara_dialog.mjs --contoh` merekam satu kalimat per tokoh, lalu `--buat` merekam sisanya. Berhenti sendiri pada Rp10.000.
+```bash
+node tools/suara_dialog.mjs --mulai
+```
+
+Alat ini meminta kunci API Gemini di terminal (tidak ditampilkan, tidak disimpan), merekam satu contoh per tokoh, lalu bertanya sebelum merekam sisanya. Berhenti sendiri pada Rp10.000, dan yang sudah jadi tidak direkam ulang. Tanpa pilihan, ia hanya menghitung jumlah dan perkiraan biaya. Kunci juga bisa ditaruh di `.env.local` sebagai `GEMINI_API_KEY`.
 
 Hasilnya ada di `game/aset/dialog`. Kalimat yang diubah di kode otomatis direkam lagi pada `--buat` berikutnya.
 

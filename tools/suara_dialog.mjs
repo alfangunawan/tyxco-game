@@ -1,17 +1,20 @@
 /*
  * Suara dialog Titip Absen lewat Google AI Studio (Gemini TTS). Tanpa pilihan, hanya menghitung jumlah dan perkiraan biaya.
  *   node tools/suara_dialog.mjs                  hitung saja, tidak menghubungi siapa pun
+ *   node tools/suara_dialog.mjs --mulai          tanya kunci di terminal, rekam contoh, lalu tanya sebelum merekam sisanya
  *   node tools/suara_dialog.mjs --contoh         satu kalimat untuk tiap tokoh
  *   node tools/suara_dialog.mjs --buat           semua ucapan yang belum ada
  *   node tools/suara_dialog.mjs --ulang a1b2c3d4 merekam ulang ucapan itu
  *   --batas N    berhenti pada biaya N rupiah (bawaan 10000)
  *   --periksa F  mencocokkan daftar dengan catatan permainan (CATAT=1)
  *   --ke DIR     folder hasil (bawaan game/aset/dialog)
- * Kunci dibaca dari GEMINI_API_KEY di .env.local dan tidak pernah dicetak.
+ * Kunci dibaca dari GEMINI_API_KEY atau .env.local; --mulai menanyakannya bila belum ada. Kunci yang diketik tidak ditampilkan dan tidak disimpan.
  * Nama berkas adalah FNV-1a dari "tokoh|teks", sama seperti Suara::dialog. Kalimat yang diubah otomatis dianggap belum ada.
  */
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { Writable } from 'node:stream'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile), args = process.argv.slice(2)
@@ -85,9 +88,10 @@ const kalimat = (u) => u.flatMap((x, i) => (x.s !== undefined && !['==', '!=', '
 
 function semua() {
   const hasil = new Map(), rakitan = []
-  const tambah = (siapa, teks) => { if (/\p{L}/u.test(teks)) hasil.set(id(siapa, teks), { id: id(siapa, teks), siapa, teks }) }
+  let asal = ''
+  const tambah = (siapa, teks) => { const k = id(siapa, teks); if (/\p{L}/u.test(teks) && !hasil.has(k)) hasil.set(k, { id: k, siapa, teks, f: asal }) }
   for (const f of ['native/src/cerita.cpp', 'native/src/bab2.cpp']) {
-    const t = pecah(readFileSync(f, 'utf8'))
+    asal = f; const t = pecah(readFileSync(f, 'utf8'))
     t.forEach((x, i) => {
       if (x.k === '{' && t[i + 1]?.s !== undefined && t[i + 2]?.k === ',') {
         const b = bagian(t, i)
@@ -113,7 +117,7 @@ const bayar = (rp) => writeFileSync(LEDGER, JSON.stringify({ rupiah: terpakai() 
 function kunci() {
   if (!process.env.GEMINI_API_KEY && existsSync('.env.local')) process.loadEnvFile('.env.local')
   const k = process.env.GEMINI_API_KEY
-  if (!k) { console.error('GEMINI_API_KEY belum ada di .env.local'); process.exit(1) }
+  if (!k) { console.error('Kunci belum ada. Jalankan dengan --mulai, atau tulis GEMINI_API_KEY di .env.local'); process.exit(1) }
   return k
 }
 class Habis extends Error {}
@@ -141,7 +145,10 @@ async function minta(u) {
         return Buffer.from(a.data, 'base64')
       }
       const teks = await res.text(), lagi = res.status === 429 || res.status >= 500
-      if (!lagi || coba > 5) throw new (res.status === 429 ? Habis : Error)(`${res.status} ${teks.slice(0, 300)}`)
+      if (!lagi || coba > 5) {
+        const pesan = `${res.status} ${teks.replaceAll(kunci(), '***').slice(0, 300)}`, tolak = [401, 403].includes(res.status) || /API key/i.test(teks)
+        throw new (res.status === 429 || tolak ? Habis : Error)(tolak ? `kunci ditolak Google: ${pesan}` : res.status === 429 ? `jatah Google habis, jalankan lagi nanti: ${pesan}` : pesan)
+      }
       bebas = Math.max(bebas, Date.now() + 1000 * Math.min(65, Number(/retry in (\d+)/.exec(teks)?.[1] ?? 6 * coba ** 2) + 1))
     }
   } finally { janji -= cost }
@@ -163,15 +170,49 @@ if (nilai('--periksa')) {
   for (const b of readFileSync(nilai('--periksa'), 'utf8').split(/\r?\n/)) { const m = /\[dialog\] (?:ada|belum) ([0-9a-f]{8}) (.+\|.+)$/.exec(b); if (m && !tahu.has(m[1])) kurang.add(`${m[1]} ${m[2]}`) }
   console.log(`tidak ada di daftar: ${kurang.size}`); for (const k of kurang) console.log(' ', k)
 }
+async function kerjakan(kerja) {
+  kunci(); for (const d of [RAW, OUT]) mkdirSync(d, { recursive: true })
+  const antre = [...kerja], n = kerja.length; let henti = null, jadi = 0, usai = 0
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let u; !henti && (u = antre.shift()); ) {
+      try { await rekam(u); jadi++ } catch (e) { if (e instanceof Habis) henti = e; else console.log(`\ngagal ${u.id}: ${e.message}`) }
+      process.stdout.write(`\r${++usai}/${n} `)
+    }
+  }))
+  console.log(`\n${jadi} dari ${n} jadi, terpakai Rp${Math.ceil(terpakai())}${henti ? `\nBerhenti: ${henti.message}` : ''}`)
+  return !henti
+}
+/** Tokoh yang kemunculannya kejutan. Contohnya tidak diperdengarkan. */
+const KEJUTAN = ['Naya', 'Seruni', '???', 'Suara di pintu', 'Di belakangmu'], CONTOH = `${RAW}/contoh`
+const satu = (list) => Object.keys(per).map((s) => { const q = list.filter((u) => u.siapa === s); return q.find((u) => u.teks.length > 30) ?? q[0] }).filter(Boolean)
+async function mulai() {
+  let diam = false
+  const layar = new Writable({ write: (c, e, ok) => { if (!diam) process.stdout.write(c, e); ok() } })
+  const rl = createInterface({ input: process.stdin, output: layar, terminal: process.stdin.isTTY }), baris = rl[Symbol.asyncIterator]()
+  rl.on('SIGINT', () => { console.log('\ndibatalkan'); process.exit(1) })
+  const tanya = async (q, rahasia) => { process.stdout.write(q); diam = !!rahasia; const { value } = await baris.next(); diam = false; if (rahasia) console.log(); return (value ?? '').trim() }
+  if (!process.env.GEMINI_API_KEY && existsSync('.env.local')) process.loadEnvFile('.env.local')
+  if (!process.env.GEMINI_API_KEY) {
+    const k = await tanya('Tempel kunci API Gemini lalu Enter (tidak akan terlihat): ', true)
+    if (!/^[\w.-]{20,}$/.test(k)) { console.log('Itu bukan bentuk kunci API. Jalankan lagi.'); rl.close(); return }
+    process.env.GEMINI_API_KEY = k
+  }
+  const c = satu(daftar.filter((u) => u.f.includes('cerita'))).filter((u) => !KEJUTAN.includes(u.siapa)), kurang = c.filter((u) => !ada(u))
+  if (kurang.length) console.log(`Merekam ${kurang.length} contoh suara...`)
+  if (kurang.length && !(await kerjakan(kurang))) { rl.close(); return }
+  mkdirSync(CONTOH, { recursive: true })
+  for (const u of c) if (ada(u)) copyFileSync(`${OUT}/${u.id}.ogg`, `${CONTOH}/${u.siapa.replace(/[^\w ]/g, '')}.ogg`)
+  console.log(`Contoh tiap tokoh ada di ${process.cwd()}\\${CONTOH.replaceAll('/', '\\')}. Putar dulu.`)
+  const sisa = daftar.filter((u) => !ada(u))
+  if (!sisa.length) console.log('Semua suara sudah lengkap.')
+  else if (/^y/i.test(await tanya(`Rekam ${sisa.length} sisanya? Sekitar ${Math.ceil((sisa.length * JEDA) / 60000)} menit, paling banyak Rp${Math.ceil(biaya(sisa.reduce((n, u) => n + durasi(u), 0) * 1.3))} (y/t): `))) {
+    if (await kerjakan(sisa)) console.log('Selesai. Langsung main lewat Main.bat.')
+  } else console.log('Berhenti di contoh. Jalankan lagi kapan saja, yang sudah jadi tidak direkam ulang.')
+  rl.close()
+}
+if (args.includes('--mulai')) await mulai()
 let kerja = []
-if (args.includes('--contoh')) kerja = Object.keys(per).map((s) => belum.filter((u) => u.siapa === s).sort((a, b) => b.teks.length - a.teks.length)[0]).filter(Boolean)
+if (args.includes('--contoh')) kerja = satu(belum)
 if (args.includes('--buat')) kerja = belum
 if (nilai('--ulang')) kerja = daftar.filter((u) => nilai('--ulang').split(',').includes(u.id))
-if (kerja.length) {
-  kunci(); for (const d of [RAW, OUT]) mkdirSync(d, { recursive: true })
-  const antre = [...kerja]; let henti = null, jadi = 0
-  await Promise.all([1, 2, 3].map(async () => {
-    for (let u; !henti && (u = antre.shift()); ) try { await rekam(u); jadi++ } catch (e) { if (e instanceof Habis) henti = e; else console.log('gagal', u.id, e.message) }
-  }))
-  console.log(`${jadi} dari ${kerja.length} jadi, terpakai Rp${Math.ceil(terpakai())}${henti ? ` | ${henti.message}` : ''}`)
-}
+if (kerja.length) await kerjakan(kerja)
