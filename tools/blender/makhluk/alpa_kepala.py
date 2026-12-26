@@ -1,0 +1,89 @@
+"""Tahap 4: kepala dan leher. Permukaan kepala MakeHuman dibaca sebagai peta jari-jari (sudut x baris), lalu wajahnya DIHAPUS:
+dilicinkan, disisakan cekungan, digosok searah, digores, disobek. Tekstur dilukis langsung di ruang yang sama dengan UV-nya.
+-> tmp/kepala_<v>.npz dan tek/alpa_<v>_kepala_{warna,normal,orm}.png"""
+import numpy as np, os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import subdiv as sd, mh, ram
+from raster import segi, isi, tri
+from derau import Derau
+from scipy.interpolate import PchipInterpolator
+from scipy.ndimage import map_coordinates, distance_transform_edt
+from scipy.spatial import cKDTree
+from PIL import Image
+K = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', ''); U = 1024; sm = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1)); mix = lambda a, b, m: (a * (1 - m[..., None]) + np.asarray(b, np.float32) * m[..., None]).astype(np.float32)
+# sudut: arah gosokan (derajat, dari +X ke atas); parut: jumlah gores; sobek: (x, z, panjang, lebar, sudut) mm dari garis mata
+CIRI = dict(
+    a=dict(biji=11, kulit=(.60, .47, .385), sudut=24, sapu=[(-6, 6, 128, 34), (4, -26, 120, 30), (-4, -62, 104, 30), (10, 34, 100, 22)], parut=26, sobek=[(-34, 30, 9, 2.6, 62), (29, -42, 14, 3.6, -62), (4, -76, 19, 2.6, -7)], celah=.35, geser=15, rambut=(.050, .042, .038)),
+    b=dict(biji=23, kulit=(.55, .42, .335), sudut=-14, sapu=[(0, 2, 138, 30), (-8, -22, 90, 26), (4, -58, 116, 34)], parut=34, sobek=[(33, 8, 12, 3.4, -20), (-25, -80, 17, 3.4, 42), (-44, -30, 8, 2.2, 70)], celah=.8, geser=20, rambut=(.05, .042, .038)),
+    c=dict(biji=37, kulit=(.66, .53, .44), sudut=58, sapu=[(-27, -4, 120, 34), (22, -14, 132, 32), (-2, -52, 90, 40)], parut=30, sobek=[(-30, -6, 14, 3., 66), (15, -70, 14, 3.0, -48)], celah=.55, geser=13, rambut=(.05, .04, .036)),
+    d=dict(biji=58, kulit=(.62, .49, .40), sudut=-36, sapu=[(0, 4, 130, 36), (6, -60, 122, 40), (-10, -28, 80, 24)], parut=22, sobek=[(-3, -61, 24, 3.4, 3), (30, 26, 9, 2.4, -50), (-41, -14, 9, 2.6, 80)], celah=1., geser=24, rambut=(.05, .042, .038)))
+V1 = .60; KW = .45
+def az_u(a): return .5 + (a + KW * np.sin(a)) / (2 * np.pi)
+_a = np.linspace(-np.pi, np.pi, 4001); u_az = lambda u: np.interp(u, az_u(_a), _a)
+def lajur(v, C, L): # asal sinar dan elevasi tiap baris
+    t = np.clip((v - V1) / (1 - V1), 0, 1); s = PchipInterpolator([0, .15, .58, 1.], [0, .10, 1., 1.])(t); e = np.where(v < V1, 90 - 136 * v / V1, PchipInterpolator([0, .12, .36, .58, 1.], [-46, -45, -30, 8, -24])(t)); return C + (L - C) * s[..., None], np.radians(e)
+def petakan(P, C, L): # titik -> (u, v, r)
+    vv = np.linspace(V1, 1, 260); d = P - C; el = np.degrees(np.arctan2(d[:, 2], np.hypot(d[:, 0], d[:, 1]))); v = V1 * (90 - el) / 136; k = np.flatnonzero(el < -46)
+    if len(k): o, e = lajur(vv, C, L); q = P[k][:, None] - o[None]; g = np.arctan2(q[..., 2], np.hypot(q[..., 0], q[..., 1])) - e[None]; j = np.argmax(g > 0, 1); j = np.where((g > 0).any(1), np.maximum(j, 1), 259); g0, g1 = g[np.arange(len(k)), j - 1], g[np.arange(len(k)), j]; f = np.clip(-g0 / (g1 - g0 + 1e-12), 0, 1); v[k] = vv[j - 1] + (vv[j] - vv[j - 1]) * f; v[k[~(g > 0).any(1)]] = 1.3
+    o, _ = lajur(np.clip(v, 0, 1), C, L); q = P - o; return az_u(np.arctan2(q[:, 0], -q[:, 1])), v, np.linalg.norm(q, axis=1)
+def buat(k):
+    c = CIRI[k]; D = np.load(K + f'tmp/alpa_{k}_dasar.npz'); N = [str(n) for n in D['nama']]; O = dict(zip(N, D['pangkal'])); B, W, F = D['badan_V'], D['badan_W'], D['badan_F']; ik, il = N.index('kepala'), N.index('neck_01'); nz = O['neck_01'][2]; h = B[:13380][W[:13380, ik] > .6]; C = np.array([0, (h[:, 1].min() + h[:, 1].max()) / 2 + .006, h[:, 2].max() - .108]); L = np.array([0, O['neck_01'][1] + .012, nz - .062])
+    pil = ((W[:, ik] + W[:, il] > .15) | ((np.hypot(B[:, 0], B[:, 1] - L[1]) < .17) & (B[:, 2] > nz - .11)))[F].all(1); u, i = np.unique(F[pil], return_inverse=True); V, f = B[u], i.reshape(-1, 4)
+    for _ in range(2): V, f = sd.halus(V, f)
+    pu, pv, pr = petakan(V, C, L); T = tri(f); q = np.stack([pu, pv], -1)[T] * U; m = np.ptp(q[..., 0], axis=1) > U / 2; x = q[..., 0]; x[m] = np.where(x[m] < U / 2, x[m] + U, x[m]); R_, M_ = segi(q, pr[T][..., None], (U, U), pr[T], lipat=True); r0 = isi(R_, M_)[..., 0]; r0 = np.minimum(r0, np.interp((np.arange(U) + .5) / U, [0, .74, .86, 1.], [.150, .150, .112, .088])[:, None])
+    uu = (np.arange(U) + .5) / U; az = u_az(uu)[None].astype(np.float32); o, e = (q.astype(np.float32) for q in lajur(uu, C, L)); uu = uu.astype(np.float32); o, e = o[:, None], e[:, None]; arah = np.stack([np.sin(az) * np.cos(e), -np.cos(az) * np.cos(e), np.broadcast_to(np.sin(e), (U, U))], -1); G = Derau(U, U, c['biji']); pos = lambda r: o + arah * r[..., None]
+    mata = B[mh.KEL['helper-l-eye']].mean(0); mul = (B[mh.KEL['helper-upper-teeth']].mean(0) + B[mh.KEL['helper-lower-teeth']].mean(0)) / 2; ze = mata[2]; xe = mata[0] * 1000; zm = (mul[2] - ze) * 1000 - 1; wj = (np.abs(az) < 1.15) & (uu[:, None] > .30) & (uu[:, None] < .64); 
+    for _ in range(5): fr = G.saring(r0, 20, 20); r0 = np.where(wj & (r0 < .962 * fr), fr, r0) # tutup lubang bibir dan mata
+    P = pos(r0); X, Z = P[..., 0] * 1000, (P[..., 2] - ze) * 1000; dpn = np.cos(az) > .1
+    col = np.searchsorted(uu, .5); bz = np.flatnonzero(np.abs(Z[:, col]) < 50); kx = 1 / np.abs(np.gradient(X, axis=1)[bz][:, col - 60:col + 60]).mean(); ky = 1 / np.median(np.abs(np.gradient(Z, axis=0)[bz, col])); print(k, 'mata x', round(xe, 1), 'mulut', round(zm, 1), 'piksel/mm', round(kx, 2), round(ky, 2)); s_ = (kx + ky) / 2
+    # ---- Wajah dihapus
+    E = np.hypot(X / 63, (Z + 32) / 88) + (~dpn) * 9 + 0; M = 1 - sm(E, .74, 1.14); f2 = lambda a, mm: G.saring(a, mm * kx, mm * ky); rb_ = (uu > .42) & (uu < .74); mj = np.hypot(P[..., 0], P[..., 1] - C[1])[rb_] * .75 - P[..., 2][rb_] * .66; vj = uu[rb_][np.argmax(mj, 0)]; vj = np.convolve(np.pad(vj, 30, mode='wrap'), np.hanning(61) / np.hanning(61).sum(), 'same')[30:-30]; rl = vj[None] - uu[:, None] # garis rahang tiap kolom
+    bw = (rl > .004) * 1.; fw = lambda a, mm: f2(a * bw, mm) / np.maximum(f2(bw, mm), 1e-3); r1 = fw(r0, 15.); r2 = fw(r1, 15.); r1 = 2 * r1 - r2; r1 = np.where(bw > 0, r1, r0); M = M * sm(rl, .004, .10); # 2G - G2: licin tetapi lengkung rahang tidak menyusut
+    r = r0 * (1 - M) + r1 * M + .0030 * M * (1 - sm(E, .3, 1.)) ; ga = lambda x0, z0, a, b: np.exp(-((X - x0) / a) ** 2 - ((Z - z0) / b) ** 2) * dpn
+    th = c['sudut']; ct, st = np.cos(np.radians(th)), np.sin(np.radians(th)); lic = lambda pj, lb: G.n(pj * s_, lb * s_, -th); garis = .6 * lic(16, .32) + .5 * lic(26, .9) + .35 * lic(9, .16); garis /= garis.std(); aw = G.awan(26, 5); aw2 = G.awan(70, 4); bt = G.n(1.3) ; pori = G.n(.9)
+    soket = ga(-xe, -1, 19, 13.5) + ga(xe, -1, 19, 13.5); celah = c['celah']; t = -9.6 * soket * (1 + .15 * aw2) + 1.8 * (ga(-xe, 19, 20, 6) + ga(xe, 19, 20, 6)) + 1.0 * ga(0, -30, 10, 13) - 2.8 * ga(0, zm, 26, 8.5) - 1.6 * (ga(-42, -48, 14, 20) + ga(42, -48, 14, 20)) + 1.2 * ga(0, zm - 22, 15, 10)
+    lk = lambda x: .0045 * x ** 2; tep = lambda q, w: np.exp(-(q / w) ** 2); sisa = np.clip(.75 + .55 * G.awan(20, 3), 0, 1); dm = Z - zm + lk(X) * .5 - .8 * np.sin(X * .22 + c['biji']); sl = tep(dm, .85) * sm(26 - np.abs(X), 0, 9) * dpn * sisa * celah; t -= 1.5 * sl # sisa belahan mulut, terputus-putus
+    rj = np.random.default_rng(c['biji']); kerut = np.zeros((U, U)) # kerut tarikan memancar dari mulut dan mata
+    for x0, z0, a, b, n in ((0, zm, 22, 8, 34), (-xe, -2, 15, 8, 26), (xe, -2, 15, 8, 26)):
+        d = np.hypot((X - x0) / a, (Z - z0) / b); an = (np.arctan2((Z - z0) / b, (X - x0) / a) / (2 * np.pi) + .5) * n; q = rj.normal(size=n + 1); q[-1] = q[0]; g = 1 - np.abs(np.interp(an + .35 * aw, np.arange(n + 1), q)); kerut += sm(g, .55, 1.) * np.exp(-((d - 1.35) / .55) ** 2) * dpn
+        if n < 30: dz = Z - z0 + 2 + .010 * (X - x0) ** 2; s2 = tep(dz, .6) * sm(14 - np.abs(X - x0), 0, 5) * dpn * np.clip(.4 + .8 * G.awan(16, 3), 0, 1) * celah; t -= .9 * s2; sl = np.maximum(sl, s2) # garis kelopak yang tertutup selamanya
+    t -= .60 * kerut
+    def lokal(x0, z0, s): a, b = np.cos(np.radians(s)), np.sin(np.radians(s)); return (X - x0) * a + (Z - z0) * b, -(X - x0) * b + (Z - z0) * a
+    R = np.zeros((U, U)); tepR = np.zeros((U, U)) # sapuan penghapus
+    for i, (x0, z0, pj, lb) in enumerate(c['sapu']): a, b = lokal(x0, z0, th + rj.normal(0, 5)); b = b + .0016 * a ** 2 * rj.choice([-1, 1]); n = .10 * garis + .10 * aw; d1 = np.abs(b) / (lb / 2) + n; d2 = np.abs(a) / (pj / 2) + n * 2.4; d = np.maximum(d1, d2); q = (1 - sm(d, .78, 1.04)) * dpn; tepR = np.maximum(tepR, np.exp(-((d - .93) / .09) ** 2) * dpn * (1 - R)); R = np.maximum(R, q)
+    t += R * (garis * .048 - .22) + tepR * .20
+    S, HS = np.zeros((U, U)), np.zeros((U, U)) # goresan
+    for i in range(c['parut']): a, b = lokal(rj.normal(0, 30), rj.normal(-24, 34), th + rj.normal(0, 7 if i % 4 else 32)); pj = rj.uniform(8, 34); lb = rj.uniform(.18, .55); b = b + rj.normal(0, .004) * a ** 2 + .25 * np.sin(a * .5 + i); w = sm(pj - np.abs(a), 0, pj * .5) * dpn * rj.uniform(.5, 1); S = np.maximum(S, tep(b, lb) * w * np.clip(.7 + .5 * aw, 0, 1)); HS = np.maximum(HS, tep(b, lb * 5) * w)
+    t -= .42 * S; TB, BB = np.zeros((U, U)), np.zeros((U, U)) # sobekan
+    for x0, z0, pj, lb, s in c['sobek']: a, b = lokal(x0, z0, s); b = b + 1.1 * np.sin(a * .32 + x0) * .8; d = np.hypot(a / pj, b / (lb * (1 + .35 * G.awan(18, 3)))) + .10 * aw + .05 * garis; TB = np.maximum(TB, (1 - sm(d, .80, 1.0)) * dpn); BB = np.maximum(BB, np.exp(-((d - 1.18) / .20) ** 2) * dpn)
+    t += -2.6 * TB * (1 + .25 * G.awan(7, 3)) + .75 * BB * (1 - TB); ur = sm(G.urat(42, 3), .90, .995) * np.clip(sm(np.abs(X), 28, 52) + sm(Z, 22, 44) + sm(-Z, 100, 125) + .4 * (1 - M), 0, 1) * (1 - R * .7); t += .22 * ur + aw2 * .35 * M; halus_ = -.045 * sm(pori, .8, 2.2) * (1 - .75 * R) + .022 * bt; r = r + (t + halus_ * np.minimum(1, .5 + 0 * r)) * .001
+    v_ = uu[:, None]; r = r - .007 * sm(v_, .945, 1.) # ujung bawah disembunyikan di balik kerah
+    P = pos(r); du = np.roll(P, -1, 1) - np.roll(P, 1, 1); dv = np.gradient(P, axis=0); n = np.cross(dv, du); n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-12; n *= np.sign((n * arah).sum(-1).mean()); lengk = lambda mm: sum((f2(P[..., i], mm) - P[..., i]) * n[..., i] for i in range(3)) * 1000; cek, cek2 = lengk(4.), lengk(11.); ao = np.clip(1 - .16 * np.clip(cek, 0, 4) - .075 * np.clip(cek2, 0, 7), .25, 1)
+    # ---- Warna
+    ks = np.array(c['kulit']); w = (np.zeros((U, U, 3)) + ks).astype(np.float32); w = mix(w, ks * [.86, .72, .70], sm(aw2, -.2, 1.6) * .55); w = mix(w, ks * [1.05, 1.06, 1.02], sm(-aw2, .2, 1.6) * .5); w = mix(w, ks * [.62, .50, .48], sm(pori, .9, 2.2) * .35 * (1 - .6 * R)); w = mix(w, ks * [.80, .74, .72], sm(G.awan(9, 4), .6, 1.8) * .4); L_ = lambda a: (a * [.3, .55, .15]).sum(-1, keepdims=True)
+    w = w * .42 + L_(w) * .58 * np.array([1.03, 1.0, .955]); w = .045 + w * .93; w = mix(w, w * [.72, .76, .88], ur * .75) # kulit pudar seperti foto dijemur, urat kebiruan
+    w = mix(w, w * [.24, .20, .22], np.clip(soket * 1.05 + ga(0, zm, 24, 8) * .5, 0, 1)); hg = np.clip(R * (.55 + .30 * garis), 0, 1); w = mix(w, w * .55 + np.array([.36, .335, .315]), hg * .55); lecet = np.clip(sm(garis + .8 * aw2, .9, 2.4) * R + .7 * tepR * sm(aw, .0, 1.4), 0, 1); w = mix(w, np.array([.40, .17, .14]), lecet * .72)
+    # Sisa ciri wajah (alis, garis mata, lubang hidung, bibir) yang terseret penghapus seperti grafit.
+    alis = sum(tep(Z - 19 + .010 * (np.abs(X - s * xe) - 2) ** 2 * (1 if 1 else 0) - 2, 3.4) * sm(24 - np.abs(X - s * (xe + 1)), 0, 10) for s in (-1, 1)) * dpn; bola = ga(-xe, -3, 6.5, 6) + ga(xe, -3, 6.5, 6); bulu = sum(tep(Z - 3 + .017 * (X - s * xe) ** 2, 2.) * sm(17 - np.abs(X - s * xe), 0, 6) for s in (-1, 1)) * dpn; hid = ga(-6.5, -39, 4, 2.5) + ga(6.5, -39, 4, 2.5); bib = tep(Z - zm + .010 * X ** 2 * .6, 6.) * sm(25 - np.abs(X), 0, 8) * dpn; dq = lambda a, mm: np.roll(a, (int(-st * mm * ky), int(ct * mm * kx)), (0, 1))
+    tn = np.clip(1.0 * alis + 1.15 * bola + .8 * bulu + .9 * hid + .30 * bib, 0, 1.4); ser = lambda a, pj, lb: G.saring(a, pj * s_, lb * s_, -th); gm = .55 * dq(ser(tn, 9, .8), c['geser'] * .5) + .75 * dq(ser(tn, 17, 1.6), c['geser']) + .55 * dq(ser(tn, 17, 1.4), -c['geser'] * .8); gm = np.clip(gm * (1.9 + .55 * garis + .30 * aw), 0, 1); gm = np.clip(gm + .34 * f2(tn, .8) * (1 - R * .6) * np.clip(.7 + .5 * aw, 0, 1), 0, 1); w = mix(w, np.array([.030, .026, .030]), gm * .93)
+    bs = np.clip((.5 * dq(ser(bib, 10, 1.2), c['geser'] * .6) + .4 * f2(bib, 1.2)) * (.9 + .35 * garis), 0, 1); w = mix(w, np.array([.36, .17, .16]), bs * .62); w = mix(w, np.array([.10, .030, .026]), np.clip(sl * 1.1, 0, 1) * .85); w = mix(w, w * [.62, .52, .50], np.clip(kerut, 0, 1) * .5)
+    w = mix(w, np.array([.42, .16, .13]), np.clip(HS, 0, 1) * .42 * (1 - S)); w = mix(w, np.array([.16, .030, .024]), np.clip(S * 1.15, 0, 1) * .9); dg = np.array([.17, .034, .028]); w = mix(w, np.array([.36, .13, .11]), BB * .75 * (1 - TB)); tw = dg * (.75 + .5 * np.clip(G.awan(6, 3), -1, 1.4))[..., None]; w = mix(w, tw, np.clip(TB * 1.1, 0, 1)); luruh = np.zeros((U, U)) # darah kering tipis menetes dari sobekan
+    for x0, z0, pj, lb, s in c['sobek']: ln = rj.uniform(10, 34); xs = x0 + rj.normal(0, 3); luruh = np.maximum(luruh, tep(X - xs - 1.1 * np.sin(Z * .16 + x0), .9 + .35 * aw) * sm(z0 - Z, 0, 2) * sm(ln - (z0 - Z), 0, 8) * dpn)
+    w = mix(w, np.array([.20, .055, .042]), np.clip(luruh, 0, 1) * .6)
+    # Remah penghapus dan rambut di kulit kepala
+    RM = np.zeros((U, U))
+    for i in range(26): a, b = lokal(rj.normal(0, 38), rj.normal(-30, 40), th + rj.normal(80, 40)); RM = np.maximum(RM, sm(1 - np.hypot(a / rj.uniform(.9, 2.3), b / rj.uniform(.30, .55)), 0, .5) * dpn)
+    w = mix(w, np.array([.115, .105, .11]), RM * .9); Ek = np.hypot(X / 71, (Z + 18) / (81 if k != 'b' else 77)); rb = np.clip(sm(Ek + .05 * G.n(1.2, 7) + .02 * aw, 1.0, 1.10), 0, 1) * sm(Z, -34, 6) + (~dpn) * sm(Z, -62, -40); rb = np.clip(rb, 0, 1) * sm(Z, -66, -46); w = mix(w, np.array(c['rambut']) * (1 + .5 * G.n(1., 9)[..., None].clip(-1, 1)), rb * .93) if k != 'd' else w
+    if k == 'd': rb = np.clip(sm(Ek + .010 * aw, .885, .900) * sm(Z, -60, -50) + (~dpn) * sm(Z, -70, -60), 0, 1); w = mix(w, np.array([.055, .052, .060]) * (1 + .22 * G.n(.8, 3)[..., None].clip(-1, 1)), rb) # ciput: kain dalam kerudung, bukan rambut
+    kot = sm(G.awan(60, 5), .6, 2.) * .35; w = mix(w, w * [.60, .54, .46], kot); w = np.clip(w * .43, .003, .6); ro = np.clip(.60 + .05 * bt - .20 * R * (.7 + .3 * garis) + .10 * lecet - .10 * soket - .34 * TB - .20 * S + .16 * gm - .12 * bs + .2 * rb, .16, .95)
+    # ---- Jala rendah dan peta normal
+    nu, nv = 42, 34; rh = f2(r, 1.6); P0 = pos(rh); gv = np.concatenate([np.linspace(0, V1, 23), V1 + (1 - V1) * np.linspace(0, 1, nv - 21)[1:]]); gu = np.linspace(0, 1, nu + 1); GU, GV = np.meshgrid(gu, gv); am = lambda a: np.stack([map_coordinates(np.pad(a[..., i], ((2, 2), (2, 2)), mode='wrap' if False else 'edge') if False else a[..., i], [np.clip(GV * U - .5, 0, U - 1), (GU * U - .5) % U], order=1, mode='grid-wrap') for i in range(a.shape[-1])], -1)
+    Vl = am(P0); Vl[:, -1] = Vl[:, 0]; Vl[0] = Vl[0].mean(0); m_ = len(gv); ix = np.arange(m_ * (nu + 1)).reshape(m_, nu + 1); Fl = np.stack([ix[:-1, :-1], ix[1:, :-1], ix[1:, 1:], ix[:-1, 1:]], -1).reshape(-1, 4); dU = np.gradient(Vl, axis=1); dU[:, 0] = dU[:, -1] = (Vl[:, 1] - Vl[:, -2]) / 2; dV = np.gradient(Vl, axis=0); Nl = np.cross(dV, dU); Nl /= np.linalg.norm(Nl, axis=-1, keepdims=True) + 1e-12; Nl *= np.sign((Nl[8, 5:-5] * (Vl[8, 5:-5] - C)).sum()); Nl[0] = [0, 0, 1]; Tl = dU - Nl * (dU * Nl).sum(-1, keepdims=True); Tl /= np.linalg.norm(Tl, axis=-1, keepdims=True) + 1e-12; wl = np.sign((np.cross(Nl, Tl) * -dV).sum(-1)); wl[wl == 0] = 1; wt = np.sign(wl[5:-5].mean())
+    YX = [np.interp(uu, gv, np.arange(m_))[:, None] + 0 * uu[None], uu[None] * nu + 0 * uu[:, None]]; il_ = lambda a: np.stack([map_coordinates(a[..., i], YX, order=1) for i in range(3)], -1); Ni, Ti = il_(Nl), il_(Tl); Bi = np.cross(Ni, Ti) * wt; ts = np.stack([(n * Ti).sum(-1), (n * Bi).sum(-1), (n * Ni).sum(-1)], -1); ts[..., 2] = np.maximum(ts[..., 2], .15); ts /= np.linalg.norm(ts, axis=-1, keepdims=True)
+    a = Vl.reshape(-1, 3)[Fl]; nf = np.cross(a[:, 2] - a[:, 0], a[:, 3] - a[:, 1]);
+    if (nf * Nl.reshape(-1, 3)[Fl].mean(1)).sum() < 0: Fl = Fl[:, ::-1]
+    d, i = cKDTree(B[:13380]).query(Vl.reshape(-1, 3), k=6); q = 1 / (d + .004) ** 2; Wl = (W[i] * q[..., None]).sum(1); Wl /= Wl.sum(1, keepdims=True); simpan = lambda a, nm: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(K + f'tek/alpa_{k}_kepala_{nm}.png'); srgb = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
+    simpan(srgb(w), 'warna'); simpan(ts * .5 + .5, 'normal'); simpan(np.stack([ao, ro, 0 * ro], -1), 'orm'); np.savez_compressed(K + f'tmp/kepala_{k}.npz', V=Vl.reshape(-1, 3), F=Fl, UV=np.stack([GU, GV], -1).reshape(-1, 2), N=Nl.reshape(-1, 3), T=np.concatenate([Tl.reshape(-1, 3), np.full((Tl.size // 3, 1), wt)], 1), W=Wl, P=P[::2, ::2].astype(np.float32), w=w[::2, ::2].astype(np.float32), n=n[::2, ::2].astype(np.float32)); print(k, 'segitiga', 2 * len(Fl)); return P, w, n
+if __name__ == '__main__':
+    import intip # satu varian per proses supaya hemat RAM
+    for k in sys.argv[1]:
+        ram.tunggu(1.6); P, w, n = buat(k); P, w = P[::2, ::2], w[::2, ::2]; m = U // 2; q = np.arange(m * m).reshape(m, m); j = np.roll(q, -1, 1); F = np.stack([q[:-1], j[:-1], j[1:], q[1:]], -1).reshape(-1, 4); intip.gambar([[(P.reshape(-1, 3), F, (np.clip(w, 0, 1) ** (1 / 2.2)).reshape(-1, 3))]], [0, 40, 90], K + f'tmp/kepala_{k}.jpg', uk=(500, 640), pusat=(0, -.05, P[215, 256, 2] - .02), tinggi=.30, rapat=.6)

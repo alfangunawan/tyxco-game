@@ -1,0 +1,11 @@
+import sys, json; from genggam import *; from splat import *; import pose_def as D
+H = json.load(open('data/pose.json')); pil = sys.argv[2:] or list(H); G, N = [], []
+def tabung(r, h, n=40, k=1): t = 2 * np.pi * np.arange(n) / n; a = np.concatenate([np.stack([r * np.cos(t), np.full(n, y), r * np.sin(t)], 1) for y in (-h, h)]); a = np.concatenate([a, [[0, -h, 0], [0, h, 0]]]); i = np.arange(n); j = (i + 1) % n; return a, np.concatenate([np.stack([i, j, j + n], 1), np.stack([i, j + n, i + n], 1), np.stack([j, i, 0 * i + 2 * n], 1), np.stack([i + n, j + n, 0 * i + 2 * n + 1], 1)])
+def balok(h, c=(0, 0, 0)): a = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]) * np.array(h) + c; return a, np.array([[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]])
+def benda(n):
+    m = {'gagang': [tabung(.015, .07)], 'gagang_besar': [tabung(.03, .08)], 'gelas': [tabung(.035, .06)], 'tali': [tabung(.007, .2)], 'kain': [tabung(.009, .06)], 'peras': [tabung(.018, .15)], 'pegangan_pintu': [balok((.011, .062, .0075))], 'korek': [balok((.012, .04, .0065))], 'kunci': [balok((.011, .012, .0011)), balok((.004, .017, .001), (0, .029, 0))], 'kartu': [balok((.027, .043, .0004), (0, .033, 0))], 'cubit': [balok((.051, .07, .0003), (0, .062, 0))], 'jepit': [(tabung(.0045, .070)[0] - [0, .04, 0], tabung(.0045, .07)[1])], 'rokok': [(tabung(.004, .042)[0] + [0, .022, 0], tabung(.004, .042)[1])], 'hp': [balok((.0365, .078, .0042))], 'hp_dua': [balok((.0365, .078, .0042))], 'piring': [tabung(.105, .003)], 'angkat': [balok((.16, .1, .1), (0, .1, .1))], 'telapak': [balok((.15, .001, .15), (0, .001, 0))], 'dorong': [balok((.15, .001, .15), (0, .001, 0))]}; return m.get(n, [])
+UK = {'piring': .3, 'angkat': .3, 'hp': .27, 'hp_dua': .27}
+for n in pil:
+    h = H[n]; P, g = kulit(np.array(h['x'])); t = h['titik']; y = satuan(np.array(t['sumbu'])); z = np.array(t['atas']); z = satuan(z - z @ y * y); R = np.stack([np.cross(y, z), y, z], 1); B = [(P, F0, (.78, .58, .45))] + [(a @ R.T + np.array(t['pusat']), f, (.35, .5, .62)) for a, f in benda(n)]
+    for i, d in enumerate(((.0, .25, -1), (.0, .1, 1), (1, .15, -.12), (-.55, -.8, -.45))): G.append(potret(B, d, (0, .085, -.02), UK.get(n, .23), 300, up=(0, 1, 0) if i < 2 else (0, 0, 1), L=(-.4, .6, .7))); N.append(n)
+lembar(G, 8, 'hasil/' + sys.argv[1], N)

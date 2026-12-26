@@ -1,0 +1,6 @@
+"""Varian kulit demam fadhlan: tekstur kepala + tubuh terpisah. python demam.py [--cepat]"""
+from bangun import *
+def demam(id='fadhlan', H=2048 if '--cepat' not in sys.argv else 1024):
+    c = dict(TOKOH[id]); c.update(nada='cda98a', merah=2.1, bibir=dict(m=.20, h=.06), minyak=2.0, kantung=.95, mata_merah=.9, keringat_muka=1., bekas=6); V = badan(c); cc = {b: (lambda q: (q.min(0) + q.max(0)) / 2)(V[grup(f'helper-{b}-eye')]) for b in 'lr'}; r = Rangka(V, False, cc); W = r.bobot(V); kp = Kepala(V, r, W, tutup_mata=diam(c)['eye-left-closure']); m = kulit.Muka(V, kp); b = rb.Batok(kp, m); hr = rb.gaya(b, c, np.random.RandomState(c['biji'])); Tb = segitiga(F[(F < NB).all(1)]); k = len(V); med = ao_medan(np.concatenate([V, hr['P']]), np.concatenate([Tb, hr['F'][::2] + k])); c['ao'] = lambda pt: ao_peta(med, pt) ** 1.1
+    w, n, o = kulit.kepala(kp, c, H=H)[:3]; d = TUJU + id; os.makedirs(d, exist_ok=True); Image.fromarray(w).save(d + '/demam_kepala.jpg', quality=92); Image.fromarray(n).save(d + '/demam_kepala_normal.png'); Image.fromarray(o).save(d + '/demam_kepala_orm.jpg', quality=92); w = mata.atlas(c)[0]; Image.fromarray(w).save(d + '/demam_mata.jpg', quality=92); print('demam beres')
+demam()

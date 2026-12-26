@@ -1,0 +1,13 @@
+"""Tahap 5: menyederhanakan tangan/lengan, sepatu, rambut b dengan Decimate (UV dan bobot ikut). -> tmp/alpa_<v>_kecil.npz"""
+import sys; sys.path.insert(0, "D:/CLAUDE-CODE/tyxco-game/.tools/kerja/makhluk/skrip")
+from alat import *
+import bmesh
+for v in argumen()[0]:
+    D = np.load(K + f'tmp/alpa_{v}_dasar.npz'); N = [str(n) for n in D['nama']]; W = D['badan_W']; pilih_ = ('hand', 'thumb', 'index', 'middle', 'ring', 'pinky', 'lowerarm') + (('upperarm',) if v == 'c' else ()); b = W[:, [j for j, n in enumerate(N) if n.split('_')[0] in pilih_]].sum(1); P = D['badan_V']; F = D['badan_F']; pj = D['pangkal']; pergel = W[:, [j for j, n in enumerate(N) if n.split('_')[0] in pilih_[:6]]].sum(1)
+    if v == 'c': m = (b > .30)[F].all(1)
+    else: d = np.minimum(np.linalg.norm(P - pj[N.index('hand_l')], axis=1), np.linalg.norm(P - pj[N.index('hand_r')], axis=1)); m = ((b > .9) & ((pergel > .35) | (d < .085)))[F].all(1)
+    H = {}; bt = W[:, [j for j, n in enumerate(N) if n.split('_')[0] in ('spine', 'clavicle', 'pelvis')]].sum(1); mt = (bt > .55)[F].all(1) & (F < 13380).all(1)
+    for n, V, F_, VT, FT, W_, sasaran in (('tangan', P, F[m], D['badan_VT'], D['badan_FT'][m], W, 2200 if v == 'c' else 1500), ('sepatu', D['sepatu_V'], D['sepatu_F'], D['sepatu_VT'], D['sepatu_FT'], D['sepatu_W'], 950), ('dalam', P, F[mt], D['badan_VT'], D['badan_FT'][mt], W, 460)) + ((('rambut', D['rambut_V'], D['rambut_F'], D['rambut_VT'], D['rambut_FT'], D['rambut_W'], 1900),) if v == 'b' else ()):
+        bpy.ops.wm.read_factory_settings(use_empty=True); u, i = np.unique(F_, return_inverse=True); f = i.reshape(-1, 4); me = bpy.data.meshes.new(n); me.from_pydata(V[u].tolist(), [], f.tolist()); uv = me.uv_layers.new(name='u'); uv.data.foreach_set('uv', VT[FT].reshape(-1)); o = bpy.data.objects.new(n, me); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True)
+        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, sasaran / (2 * len(f))); d.use_collapse_triangulate = True; d.delimit = {'UV'} if False else set(); bpy.ops.object.modifier_apply(modifier='d'); me = o.data; T = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', T); X = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', X); Q = np.empty(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', Q); H.update({n + '_V': X.reshape(-1, 3), n + '_F': T.reshape(-1, 3), n + '_UVc': Q.reshape(-1, 3, 2), n + '_asalF': F_, n + '_asalFT': FT}); print('CATAT', v, n, 2 * len(f), '->', len(T) // 3)
+    np.savez_compressed(K + f'tmp/alpa_{v}_kecil.npz', **H)

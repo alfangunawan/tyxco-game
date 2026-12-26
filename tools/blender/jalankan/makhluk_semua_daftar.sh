@@ -1,0 +1,1 @@
+cd /d/CLAUDE-CODE/tyxco-game/.tools/kerja/makhluk; bash coba.sh 2 skrip/tubuh.py && BATAS=400 bash jalan.sh rakit rakit_daftar.py && bash jalan.sh ekspor ekspor_daftar.py && bash coba.sh 2 skrip/klip.py
