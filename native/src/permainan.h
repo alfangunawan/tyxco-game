@@ -16,5 +16,5 @@ protected:
 	static void _bind_methods() {}
 private:
 	struct Isi; Isi *i;
-	void cahaya(); void partikel(); void menu(); void pilih_menu(); void lampu(float dt); void mutu(int k); Ref<Image> gambar(); void uji_kendali(float dt); void uji_kendali2(float dt);
+	void bangun(int tahap); void layar_tunggu(); void cahaya(); void partikel(); void menu(); void intai(float dt); void pilih_menu(); void lampu(float dt); void mutu(int k); Ref<Image> gambar(); void uji_kendali(float dt); void uji_kendali2(float dt);
 };

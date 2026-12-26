@@ -22,7 +22,7 @@ void bangun_warteg(Kit &k, Dunia &d);
 void bangun_tanjakan(Kit &k, Dunia &d);
 void bangun_lapak(Kit &k, Dunia &d);
 void bangun_kejauhan(Kit &k);
-void bangun_motor(Kit &k, Color cat);
+Node3D *motor_warga(int warna); // 0 merah, 1 hitam, 2 putih, 3 biru, 4 abu; tanpa induk
 void etalase_lauk(Kit &k, float x0, float x1, float z);
-void bumbu_meja(Kit &k, float x, float y, float z);
+void bumbu_meja(Kit &k, float x, float y, float z, float kerupuk = .3f); // `kerupuk`: geseran kaleng dari tengah meja; 0 = tanpa kaleng
 const Color HANGAT = Color(1.f, .56f, .24f), PUTIH_HANGAT = Color(1.f, .76f, .5f), NEON = Color(.82f, .95f, 1.f);

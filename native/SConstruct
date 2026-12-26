@@ -1,5 +1,7 @@
 env = SConscript("../.tools/godot-cpp/SConstruct")
 env.Append(CPPPATH=["src/"])
+if env["target"] != "template_release":  # simpan nama fungsi supaya jejak galat terbaca
+    env["LINKFLAGS"] = [f for f in env["LINKFLAGS"] if f not in ("-s", "-Wl,-S", "-Wl,-x")]
 env.VariantDir("obj/" + env["target"], "src", duplicate=0)
 sources = Glob("obj/" + env["target"] + "/*.cpp")
 mode = "release" if env["target"] == "template_release" else "debug"

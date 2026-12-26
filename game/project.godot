@@ -37,6 +37,7 @@ textures/default_filters/anisotropic_filtering_level=3
 lights_and_shadows/positional_shadow/atlas_size=4096
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=2
 lights_and_shadows/directional_shadow/size=2048
+mesh_lod/lod_change/threshold_pixels=2.0
 environment/screen_space_reflection/roughness_quality=2
 environment/ssao/quality=1
 environment/ssil/quality=0
@@ -60,3 +61,7 @@ gelap_x={
 "type": "float",
 "value": -9999.0
 }
+[editor]
+
+import/use_multiple_threads=false
+

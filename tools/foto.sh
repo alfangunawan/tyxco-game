@@ -1,5 +1,6 @@
 #!/bin/bash
 # Bangun lalu potret titik-titik uji. Pakai: tools/foto.sh <folder> [argumen game...]
+source "$(dirname "${BASH_SOURCE[0]}")/lingkungan.sh"
 cd "$(dirname "$0")/.." || exit 1
 F="$1"; shift; mkdir -p "$F"
 bash tools/bangun.sh > "$F/bangun.log" 2>&1 || { grep -E "error|undefined" "$F/bangun.log" | head -30; exit 1; }

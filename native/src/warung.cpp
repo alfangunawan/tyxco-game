@@ -21,19 +21,13 @@ void etalase_lauk(Kit &k, float x0, float x1, float z) {
 	k.padat(x0, x1, 0, 1.7f, z - .35f, z + .35f, false);
 }
 
-void bumbu_meja(Kit &k, float x, float y, float z) {
-	auto b = [&](float dx, float dz, float r, float h, uint32_t c, const char *m = "plastik") { k.silinder(m, W(c), V3(x + dx, y, z + dz), V3(x + dx, y + h, z + dz), r, r * .9f, 12); };
-	b(0, 0, .03f, .16f, 0x2a120b); b(0, 0, .013f, .22f, 0xb3322b); b(.09f, .03f, .032f, .15f, 0xb52318); b(.09f, .03f, .012f, .2f, 0xe8e2d0); b(-.12f, .02f, .045f, .11f, 0x9da2a5, "alumunium");
-	for (int i = 0; i < 5; i++) b(-.12f + (i - 2) * .014f, .02f + ((i * 3) % 5 - 2) * .01f, .0045f, .19f, 0xc7cbce, "krom");
-	k.kotak("plastik", W(0x3c8a58), x - .33f, x - .21f, y, y + .07f, z - .05f, z + .05f, .01f); k.kotak("kertas", W(0xf2f0ea), x - .31f, x - .23f, y + .05f, y + .1f, z - .03f, z + .03f, .01f);
-	b(.2f, -.04f, .05f, .13f, 0xe4e0d0, "makanan"); for (int i = 0; i < 6; i++) k.cincin("makanan", W(0xe0b878), V3(x + .2f + std::cos(i * 1.f) * .025f, y + .07f + i * .013f, z - .04f + std::sin(i * 1.f) * .025f), V3(.2f, 1, .1f * i), .022f, .008f, 10);
+/** Botol saus, kecap, wadah sendok, dan stoples kerupuk. */
+void bumbu_meja(Kit &k, float x, float y, float z, float kerupuk) {
+	const float a = std::sin(x * 7.3f + z * 3.1f); k.benda("botol_saus", V3(x - .05f, y, z - .1f + a * .02f), a * .25f); if (kerupuk != 0) k.benda("tempat_kerupuk", V3(x + kerupuk, y, z - .13f), a * .6f, .72f);
 }
+static void gelas(Kit &k, float x, float y, float z, bool es = true) { k.benda(es ? "gelas_es_teh" : "gelas_belimbing", V3(x, y + (es ? .04f : 0), z), x * 5); }
 
-static void piring_nasi(Kit &k, float x, float y, float z, bool penuh = true) {
-	k.silinder("cat", W(0xf1efe8), V3(x, y, z), V3(x, y + .02f, z), .08f, .125f, 22); if (!penuh) return;
-	k.bola("makanan", W(0xf4f0e4), V3(x - .02f, y + .03f, z), V3(.065f, .035f, .06f), 14); for (int i = 0; i < 4; i++) k.balok("makanan", W(0x7a4320), V3(x + .06f, y + .035f, z - .03f + i * .022f), V3(.04f, .018f, .018f), i * .5f, .005f); k.bola("makanan", W(0xb5331a), V3(x + .03f, y + .04f, z + .065f), V3(.032f, .026f, .03f), 10);
-	for (int i = 0; i < 6; i++) k.balok("makanan", W(0x4f7a2e), V3(x - .06f + i * .012f, y + .035f, z - .07f), V3(.04f, .006f, .016f), i * 1.3f, .002f);
-}
+static void piring_nasi(Kit &k, float x, float y, float z, bool penuh = true) { k.benda(penuh ? "piring_nasi" : "piring_kosong", V3(x, y, z), x * 9 + z * 4); }
 
 void bangun_warteg(Kit &k, Dunia &d) {
 	k.di = letak(V3(-10.5f, 0, -4.6f));
@@ -66,10 +60,10 @@ void bangun_warteg(Kit &k, Dunia &d) {
 	k.kotak("kayu", W(0xe9e2cf), tx - .4f, tx + .4f, y - .035f, y, z1, z0, .012f); for (float z : { z0 - .15f, z1 + .15f }) for (float u : { -.32f, .32f }) k.kotak("papan", KAYU, tx + u - .03f, tx + u + .03f, B, y - .03f, z - .03f, z + .03f);
 	for (int s : { -1, 1 }) { float x = tx + s * .72f; k.kotak("kayu", KAYU, x - .15f, x + .15f, B + .4f, B + .44f, z1, z0); for (float z : { z0 - .2f, z1 + .2f }) k.kotak("papan", KAYU, x - .12f, x + .12f, B, B + .4f, z - .025f, z + .025f); for (float u : { .35f, 1.15f, 1.95f }) d.tambah(k, "meja", V3(x, B, z0 - u - .1f), s > 0 ? -PI / 2 : PI / 2, "warteg"); }
 	k.padat(tx - .88f, tx + .88f, 0, .9f, z1, z0, false); bumbu_meja(k, tx, y, -1.5f); bumbu_meja(k, tx, y, -2.9f);
-	for (float z : { -1.25f, -2.05f }) { piring_nasi(k, tx - .2f, y, z); piring_nasi(k, tx + .22f, y, z + .05f); k.silinder("kaca", W(0xffffff), V3(tx - .05f, y, z - .16f), V3(tx - .05f, y + .12f, z - .16f), .032f, .038f, 12); k.silinder("makanan", W(0x9a4e12), V3(tx - .05f, y + .004f, z - .16f), V3(tx - .05f, y + .1f, z - .16f), .029f, .034f, 12); }
+	for (float z : { -1.25f, -2.05f }) { piring_nasi(k, tx - .2f, y, z); piring_nasi(k, tx + .22f, y, z + .05f); gelas(k, tx - .05f, y, z - .16f); }
 	// Meja pojok: dua piring, satu tidak pernah disentuh.
 	const float px = -half + .95f, pz = -3.0f; k.kotak("kayu", W(0xdcd2ba), px - .36f, px + .36f, y - .035f, y, pz - .36f, pz + .36f); for (float u : { -.28f, .28f }) for (float v : { -.28f, .28f }) k.kotak("papan", KAYU, px + u - .025f, px + u + .025f, B, y - .03f, pz + v - .025f, pz + v + .025f);
-	piring_nasi(k, px, y, pz + .18f, false); piring_nasi(k, px, y, pz - .18f); k.silinder("kaca", W(0xffffff), V3(px + .22f, y, pz - .1f), V3(px + .22f, y + .12f, pz - .1f), .032f, .038f, 12); k.silinder("makanan", W(0x9a4e12), V3(px + .22f, y + .004f, pz - .1f), V3(px + .22f, y + .105f, pz - .1f), .029f, .034f, 12); k.model("wooden_stool_01", V3(px, B, pz + .62f), 0); k.model("wooden_stool_01", V3(px, B, pz - .62f), .3f); k.padat(px - .36f, px + .36f, 0, .9f, pz - .36f, pz + .36f, false);
+	piring_nasi(k, px, y, pz + .18f, false); piring_nasi(k, px, y, pz - .18f); gelas(k, px + .22f, y, pz - .1f); k.model("wooden_stool_01", V3(px, B, pz + .62f), 0); k.model("wooden_stool_01", V3(px, B, pz - .62f), .3f); k.padat(px - .36f, px + .36f, 0, .9f, pz - .36f, pz + .36f, false);
 	d.titik["dua_piring"] = k.dunia(V3(px, y, pz));
 	etalase_lauk(k, -half + T + .75f, half - T, -4.6f);
 	// Dapur.

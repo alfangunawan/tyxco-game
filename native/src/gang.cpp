@@ -1,4 +1,6 @@
 #include "gang.h"
+#include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/gpu_particles3d.hpp>
 
@@ -21,22 +23,26 @@ struct Ruko {
 };
 const std::vector<uint32_t> BARANG = { 0xc8261d, 0xe8b21a, 0x1f6fb5, 0x2f8f4a, 0xe9e4d8, 0xd9591e, 0x7a2f8a, 0x14857d, 0xf0c9d0, 0x5a3a22, 0xf4f0e6, 0x2a3b8c };
 
+/** Poster paket data yang menutupi dinding konter; miring sedikit dan sebagian bertumpuk. */
+static void tempelan(Kit &k, Acak &a, float x0, float y0, float z, int n, int kolom) {
+	PackedVector3Array v, nr; PackedVector2Array u; PackedInt32Array ix; for (int i = 0; i < n; i++) { int g = a.i(12), b = v.size(); float w = a.r(.2f, .235f), m = a.r(-.05f, .05f); V3 p(x0 + .24f + (i % kolom) * .47f + a.r(-.02f, .02f), y0 + .24f + (i / kolom) * .47f + a.r(-.02f, .02f), z + i * .0006f); for (int c = 0; c < 4; c++) { float sx = c == 1 || c == 2 ? 1.f : -1.f, sy = c > 1 ? 1.f : -1.f; v.push_back(k.di.xform(p + V3((sx * std::cos(m) - sy * std::sin(m)) * w, (sx * std::sin(m) + sy * std::cos(m)) * w, 0))); nr.push_back(k.di.basis.xform(V3(0, 0, 1))); u.push_back(V2((g % 4 + (sx > 0 ? .995f : .005f)) / 4, (g / 4 + (sy > 0 ? .005f : .995f)) / 3)); } for (int q : { 0, 2, 1, 0, 3, 2 }) ix.push_back(b + q); }
+	Array ar; ar.resize(Mesh::ARRAY_MAX); ar[Mesh::ARRAY_VERTEX] = v; ar[Mesh::ARRAY_NORMAL] = nr; ar[Mesh::ARRAY_TEX_UV] = u; ar[Mesh::ARRAY_INDEX] = ix; Ref<ArrayMesh> q; q.instantiate(); q->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, ar);
+	Ref<StandardMaterial3D> m; m.instantiate(); String f = "res://aset/benda/konter.jpg"; if (ResourceLoader::get_singleton()->exists(f)) m->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, ResourceLoader::get_singleton()->load(f)); m->set_roughness(.55f); m->set_albedo(Color(.8f, .8f, .78f)); MeshInstance3D *o = memnew(MeshInstance3D); o->set_mesh(q); o->set_material_override(m); o->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF); k.akar->add_child(o);
+}
+/** Barang dagangan buatan Blender. Semuanya berbagi satu lembar gambar kemasan. */
+static void kemasan(Kit &k, const std::string &id, V3 p, float skala) {
+	static Ref<StandardMaterial3D> m; if (m.is_null()) { m.instantiate(); String f = "res://aset/benda/kemasan.jpg"; if (ResourceLoader::get_singleton()->exists(f)) m->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, ResourceLoader::get_singleton()->load(f)); m->set_roughness(.5f); m->set_albedo(Color(.86f, .84f, .8f)); }
+	Node3D *n = k.benda(id, p, 0, skala, false, false); tiap_mesh(n, [&](MeshInstance3D *g) { g->set_material_override(m); g->set_visibility_range_end(48); });
+}
 void rak(Kit &k, Acak &a, float x0, float x1, float z, int susun, float y0 = .12f, float jarak = .38f) {
 	k.kotak("kayu", W(0x9a7450), x0, x1, y0 - .1f, y0 + susun * jarak, z - .02f, z, 0);
 	for (int s = 0; s <= susun; s++) k.kotak("kayu", W(0x8a6644), x0, x1, y0 + s * jarak - .02f, y0 + s * jarak, z, z + .32f, .004f);
-	for (int s = 0; s < susun; s++) for (float x = x0 + .03f; x < x1 - .08f;) {
-		int jenis = a.i(3); Color c = W(a.pilih(BARANG)), c2 = W(a.pilih(BARANG)); int n = 1 + a.i(4); float y = y0 + s * jarak;
-		for (int i = 0; i < n && x < x1 - .08f; i++) {
-			if (jenis == 0) { float w = .07f, h = a.r(.2f, .24f); k.silinder("plastik", c, V3(x + .035f, y, z + .2f), V3(x + .035f, y + h * .72f, z + .2f), .031f, .031f, 8); k.silinder("plastik", c2, V3(x + .035f, y + h * .72f, z + .2f), V3(x + .035f, y + h, z + .2f), .025f, .012f, 8); x += w; }
-			else if (jenis == 1) { float w = a.r(.1f, .15f), h = a.r(.16f, .28f); k.kotak("plastik", c, x, x + w, y, y + h, z + .06f, z + .28f, 0); k.kotak("kertas", c2, x + .015f, x + w - .015f, y + h * .35f, y + h * .75f, z + .1f, z + .283f, 0); x += w + .008f; }
-			else { float w = .085f; k.silinder("alumunium", c, V3(x + .04f, y, z + .2f), V3(x + .04f, y + .12f, z + .2f), .038f, .038f, 10); k.silinder("alumunium", c2, V3(x + .04f, y + .122f, z + .2f), V3(x + .04f, y + .24f, z + .2f), .038f, .038f, 10); x += w; }
-		}
-		x += a.r(.01f, .06f);
-	}
+	int n = std::max(1, int(std::round((x1 - x0) / .72f))); float l = (x1 - x0) / n, sk = std::min(l / .71f, (jarak - .03f) / .29f); static const char *R[] = { "isi_rak_a", "isi_rak_b", "isi_rak_c", "isi_rak_d", "isi_rak_e", "isi_rak_f" };
+	for (int s = 0; s < susun; s++) { int lama = -1; for (int i = 0; i < n; i++) { int j = a.i(6); if (j == lama) j = (j + 1) % 6; lama = j; kemasan(k, R[j], V3(x0 + i * l + a.r(0, std::max(0.f, l - .7f * sk)), y0 + s * jarak, z + .01f), sk); } }
 }
 void renceng(Kit &k, Acak &a, float x0, float x1, float y, float z) {
 	k.silinder("besi", W(0x777777), V3(x0, y, z), V3(x1, y, z), .008f, .008f, 6);
-	for (float x = x0 + .08f; x < x1; x += a.r(.11f, .17f)) { Color c = W(a.pilih(BARANG)); int n = 5 + a.i(5); for (int i = 0; i < n; i++) k.balok("plastik", i & 1 ? c : kali(c, .8f), V3(x, y - .05f - i * .085f, z + std::sin(i * 1.3f + x * 9) * .008f), V3(.08f, .078f, .012f), a.r(-.15f, .15f), .003f); }
+	for (float x = x0 + .08f; x < x1; x += a.r(.11f, .17f)) kemasan(k, a.i(2) ? "renceng_a" : "renceng_b", V3(x, y, z), 1);
 }
 void neon(Kit &k, float x, float y, float z, float lebar, float terang = 2.2f, Color c = NEON, bool bayang = false, float kedip = 0) {
 	k.kotak("plastik", W(0xdddddd), x - lebar / 2, x + lebar / 2, y, y + .03f, z - .03f, z + .03f, .004f);
@@ -118,7 +124,7 @@ void ruko(Kit &k, Dunia &d, const Ruko &r) {
 		}
 		case RUMAH: {
 			k.kotak(r.dinding, cat, x0, x1, B, buka, -.18f, -.02f); k.padat(0, W1, 0, H1, -.2f, 0);
-			float px = x0 + .5f; k.kotak("papan", W(0x6d3f22), px, px + .95f, B, 2.15f, -.03f, .02f); k.kotak("cat", W(0x3d2415), px - .07f, px + 1.02f, B, 2.23f, -.02f, .01f);
+			d.titik["rumah" + std::to_string(r.benih)] = k.dunia(V3(x0 + .98f, B + 1.1f, .06f)); float px = x0 + .5f; k.kotak("papan", W(0x6d3f22), px, px + .95f, B, 2.15f, -.03f, .02f); k.kotak("cat", W(0x3d2415), px - .07f, px + 1.02f, B, 2.23f, -.02f, .01f);
 			for (int i = 0; i < 2; i++) for (int j = 0; j < 3; j++) k.kotak("papan", W(0x7d4b2a), px + .1f + i * .4f, px + .43f + i * .4f, .3f + j * .62f, .8f + j * .62f, 0, .035f, .015f);
 			k.jendela(px + 1.6f, .95f, .0f, std::min(2.2f, x1 - px - 2.f), 1.25f, HANGAT, 1.0f, true, W(0x4a2d1a));
 			// Teras berpagar dan pot.
@@ -160,7 +166,7 @@ void ruko(Kit &k, Dunia &d, const Ruko &r) {
 		case KONTER: {
 			k.kotak("kayu", W(0x3a6ea8), .4f, W1 - 1.3f, B, .5f, -.7f, -.15f, .02f); k.kotak("alumunium", W(0xc9cdd0), .4f, W1 - 1.3f, .5f, .53f, -.7f, -.15f, 0); k.kotak("kaca", W(0xffffff), .42f, W1 - 1.32f, .53f, 1.02f, -.69f, -.16f, 0); k.kotak("alumunium", W(0xc9cdd0), .4f, W1 - 1.3f, 1.02f, 1.05f, -.7f, -.15f, 0); k.padat(.4f, W1 - 1.3f, 0, 1, -.75f, -.1f, false);
 			for (int s = 0; s < 2; s++) for (float x = .5f; x < W1 - 1.4f; x += .11f) k.balok("plastik", W(a.i(3) ? 0x16181b : a.pilih(BARANG)), V3(x, .56f + s * .24f, -.4f), V3(.072f, .012f, .15f), a.r(-.1f, .1f), .003f);
-			for (int i = 0; i < 26; i++) k.balok("kertas", W(a.pilih(BARANG)), V3(.4f + (i % 9) * .5f, 1.1f + (i / 9) * .5f, -dalam_toko + .02f), V3(.44f, .44f, .01f), 0, 0);
+			tempelan(k, a, .3f, 1.0f, -dalam_toko + .02f, 26, 9);
 			neon(k, tengah, 2.75f, -1.2f, 1.2f, 2.3f, NEON, true); k.tulis("PULSA\nTOKEN LISTRIK", V3(tengah, 2.15f, -.6f), 1.4f, .42f, W(0xffdd33), "tebal", true);
 			d.tambah(k, "jual", V3(tengah - .6f, B, -1.15f), 0, "konter"); d.tambah(k, "beli", V3(tengah - .2f, 0, .45f), PI, "konter");
 			break;
@@ -175,26 +181,37 @@ void ruko(Kit &k, Dunia &d, const Ruko &r) {
 			break;
 		}
 		case WARKOP: case MAKAN: {
+			const bool jono = std::string(r.nama).find("JONO") != std::string::npos; const std::string kt = r.jenis == WARKOP ? "warkop" : jono ? "jono" : "makan";
 			rak(k, a, .3f, W1 * .45f, -dalam_toko + .02f, 4, 1.0f, .36f);
 			k.kotak("papan", W(0x8f6440), .4f, W1 * .5f, B, 1.0f, -2.1f, -1.65f, .02f); k.kotak("kayu", W(0xb0855a), .35f, W1 * .5f + .05f, 1.0f, 1.05f, -2.15f, -1.6f, .01f); k.padat(.35f, W1 * .5f, 0, 1, -2.2f, -1.6f, false);
 			if (r.jenis == MAKAN) etalase_lauk(k, .5f, W1 * .48f, -1.88f);
 			else for (int i = 0; i < 6; i++) { float x = .6f + i * .32f; k.silinder("kaca", W(0xffffff), V3(x, 1.05f, -1.85f), V3(x, 1.17f, -1.85f), .036f, .042f, 12); k.silinder("makanan", W(0x23120a), V3(x, 1.055f, -1.85f), V3(x, 1.14f, -1.85f), .032f, .037f, 12); }
-			k.model("vintage_oil_lamp", V3(.55f, 1.05f, -1.75f), 0);
+			k.model("vintage_oil_lamp", V3(.55f, 1.05f, -1.75f), 0); k.benda("tempat_kerupuk", V3(W1 * .5f - .16f, 1.05f, -1.98f), .3f, .72f);
 			for (int m = 0; m * 2.1f + 1.4f < W1 - .6f; m++) {
 				float x = 1.35f + m * 2.1f; k.kotak("kayu", W(0x9a6e45), x - .75f, x + .75f, .72f, .76f, -.95f, -.35f, .01f); for (float u : { -.65f, .65f }) for (float v : { -.85f, -.45f }) k.kotak("besi", W(0x333333), x + u - .02f, x + u + .02f, B, .72f, v - .02f, v + .02f);
-				bumbu_meja(k, x - .1f, .76f, -.65f); k.padat(x - .75f, x + .75f, 0, .8f, -.95f, -.35f, false);
-				for (float u : { -.38f, .42f }) { for (float v : { -1.3f, 0.02f }) { if (v < -1 && x < W1 * .5f) continue; k.model("plastic_monobloc_chair_01", V3(x + u, B, v), v < -1 ? 0 : PI); d.tambah(k, "meja", V3(x + u, B, v), v < -1 ? 0 : PI, r.jenis == WARKOP ? "warkop" : "makan"); } }
+				bumbu_meja(k, x - .02f, .76f, -.65f, m && r.jenis != MAKAN ? .6f : 0); k.padat(x - .75f, x + .75f, 0, .8f, -.95f, -.35f, false);
+				for (float u : { -.38f, .42f }) { for (float v : { -1.3f, 0.02f }) { if (v < -1 && x < W1 * .5f) continue; k.model("plastic_monobloc_chair_01", V3(x + u, B, v), v < -1 ? 0 : PI); d.tambah(k, "meja", V3(x + u, B, v), v < -1 ? 0 : PI, kt); } }
 			}
 			k.bohlam(V3(W1 * .27f, 2.3f, -1.5f), PUTIH_HANGAT, .07f); k.lampu(V3(W1 * .27f, 2.2f, -1.4f), PUTIH_HANGAT, 2.2f, 6, true);
 			k.bohlam(V3(W1 * .75f, 2.3f, -1.1f), PUTIH_HANGAT, .07f); k.lampu(V3(W1 * .75f, 2.2f, -1.1f), PUTIH_HANGAT, 1.9f, 6);
 			k.model("wall_clock", V3(W1 * .7f, 2.0f, -dalam_toko + .02f), 0); k.model("television_02", V3(W1 - .9f, 1.75f, -dalam_toko + .35f), 0, 1);
 			k.kotak("papan", W(0x6d4a30), W1 - 1.5f, W1 - .3f, 1.68f, 1.74f, -dalam_toko, -dalam_toko + .55f);
-			d.tambah(k, "jual", V3(W1 * .25f, B, -2.45f), 0, r.jenis == WARKOP ? "warkop" : "makan");
+			d.tambah(k, "jual", V3(W1 * .25f, B, -2.45f), 0, kt); if (jono) d.titik["meja_jono"] = k.dunia(V3(7.65f, .76f, -.65f));
 			break;
 		}
 		case CUKUR: {
-			for (int i = 0; i < 2; i++) { float x = 1.3f + i * 1.9f; k.kotak("krom", W(0xdfe6ea), x - .45f, x + .45f, 1.05f, 2.0f, -dalam_toko + .01f, -dalam_toko + .03f, 0); k.kotak("cat", W(0x23262a), x - .5f, x + .5f, 1.0f, 1.05f, -dalam_toko, -dalam_toko + .3f); k.kotak("lampu", dengan(NEON, .35f), x - .45f, x + .45f, 2.03f, 2.08f, -dalam_toko + .02f, -dalam_toko + .06f, 0);
-				k.silinder("krom", W(0xb0b4b8), V3(x, B, -1.8f), V3(x, .45f, -1.8f), .05f, .05f, 12); k.silinder("krom", W(0xb0b4b8), V3(x, B, -1.8f), V3(x, B + .04f, -1.8f), .3f, .28f, 20); k.kotak("plastik", W(0x7a1518), x - .28f, x + .28f, .45f, .58f, -2.05f, -1.55f, .05f); k.kotak("plastik", W(0x7a1518), x - .26f, x + .26f, .58f, 1.2f, -1.62f, -1.5f, .05f); }
+			// Kursi kiri tidak dipakai lagi: cerminnya sudah ditutup kain. Kursi kanan punya cermin sungguhan (bab1_cukur.cpp).
+			for (int i = 0; i < 2; i++) { float x = 1.3f + i * 1.9f; if (i) { k.kotak("cat", W(0x7d898f), x - .45f, x + .45f, 1.05f, 2.0f, -dalam_toko + .01f, -dalam_toko + .03f, 0); k.kotak("cat", W(0x23262a), x - .5f, x + .5f, 1.0f, 1.05f, -dalam_toko, -dalam_toko + .3f); k.kotak("lampu", dengan(NEON, .35f), x - .45f, x + .45f, 2.03f, 2.08f, -dalam_toko + .02f, -dalam_toko + .06f, 0); } else k.benda("kain_cermin", V3(x, .06f, -dalam_toko - .03f), 0, 1.06f);
+				k.silinder("krom", W(0xb0b4b8), V3(x, B, -1.8f), V3(x, .45f, -1.8f), .05f, .05f, 12); k.silinder("krom", W(0xb0b4b8), V3(x, B, -1.8f), V3(x, B + .04f, -1.8f), .3f, .28f, 20); k.kotak("plastik", W(0x5a1416), x - .28f, x + .28f, .45f, .58f, -2.05f, -1.55f, .05f); k.kotak("plastik", W(0x5a1416), x - .26f, x + .26f, .58f, 1.2f, -1.62f, -1.5f, .05f);
+				for (int g : { -1, 1 }) { k.pipa("krom", W(0xa0a4a8), { V3(x + g * .27f, .5f, -1.62f), V3(x + g * .31f, .74f, -1.66f), V3(x + g * .31f, .76f, -2.02f) }, .013f, 7, 5); k.kotak("karet", W(0x18181a), x + g * .31f - .025f, x + g * .31f + .025f, .765f, .795f, -2.03f, -1.7f, .012f); } k.pipa("krom", W(0xa0a4a8), { V3(x - .13f, .47f, -2.05f), V3(x - .13f, .22f, -2.26f), V3(x + .13f, .22f, -2.26f), V3(x + .13f, .47f, -2.05f) }, .011f, 6, 3); }
+			// Dinding dua warna, seperti ruko lama: bawah cat minyak, garis tipis, atas kapur.
+			for (int s = 0; s < 3; s++) { Color c = W(0x3d5c58); float z0 = -dalam_toko + .004f; if (s == 0) { k.kotak("cat", c, .2f, W1 - .2f, B, 1.0f, z0, z0 + .006f, 0); k.kotak("cat", W(0x24312f), .2f, W1 - .2f, 1.0f, 1.025f, z0, z0 + .009f, 0); } else { float x = s == 1 ? .202f : W1 - .210f; k.kotak("cat", c, x, x + .006f, B, 1.0f, z0, -.12f, 0); k.kotak("cat", W(0x24312f), x, x + .008f, 1.0f, 1.025f, z0, -.12f, 0); } }
+			// Meja cermin kanan: botol air, minyak rambut, bedak, handuk terlipat. Tengahnya dibiarkan kosong untuk sisir.
+			{ float z = -dalam_toko + .13f, y = 1.05f; k.silinder("kaca", Color(.35f, .55f, .6f, .5f), V3(2.78f, y, z), V3(2.78f, y + .13f, z), .034f, .032f, 14); k.silinder("plastik", W(0xc9c4b4), V3(2.78f, y + .13f, z), V3(2.78f, y + .185f, z), .013f, .011f, 10); k.kotak("plastik", W(0x8a2a22), 2.765f, 2.835f, y + .175f, y + .195f, z - .009f, z + .009f, .004f); k.silinder("plastik", W(0x2b4a7a), V3(2.87f, y, z - .03f), V3(2.87f, y + .055f, z - .03f), .036f, .036f, 16); k.silinder("krom", W(0xb0a070), V3(2.87f, y + .055f, z - .03f), V3(2.87f, y + .07f, z - .03f), .037f, .037f, 16); k.silinder("plastik", W(0xd8d2c0), V3(2.89f, y, z + .07f), V3(2.89f, y + .15f, z + .07f), .026f, .024f, 14); k.silinder("plastik", W(0x3a6a4a), V3(2.89f, y + .15f, z + .07f), V3(2.89f, y + .172f, z + .07f), .02f, .02f, 12); k.benda("handuk", V3(3.56f, y, z + .02f), .3f, .85f); }
+			k.benda("kipas_berdiri", V3(.42f, B, -2.62f), .55f); k.benda("bangku_lobi", V3(4.92f, B, -dalam_toko + .02f), 0); k.benda("kalender", V3(4.45f, 1.72f, -dalam_toko + .02f), 0); k.benda("jam_dinding_tua", V3(5.25f, 1.9f, -dalam_toko + .02f), 0); k.benda("stopkontak", V3(2.25f, 1.22f, -dalam_toko + .02f), 0); k.pipa("karet", W(0x141416), { V3(2.25f, 1.21f, -dalam_toko + .05f), V3(2.32f, .95f, -dalam_toko + .1f), V3(2.55f, .98f, -dalam_toko + .16f), V3(2.72f, 1.062f, -dalam_toko + .2f) }, .004f, 5, 6); k.kotak("plastik", W(0x1a1b1e), 2.70f, 2.735f, 1.05f, 1.09f, -dalam_toko + .17f, -dalam_toko + .30f, .012f);
+			for (int i = 0; i < 4; i++) k.balok("kertas", W(i & 1 ? 0x8a5a4a : 0x5a6a7a), V3(5.45f + i * .012f, .555f + i * .006f, -2.8f), V3(.2f, .005f, .27f), .2f + i * .17f, 0);
+			k.padat(4.0f, 5.84f, 0, .9f, -dalam_toko, -2.5f, false); k.kotak("cat", W(0xd6cdb6), W1 - .224f, W1 - .200f, 1.35f, 2.0f, -2.35f, -1.35f, .004f); { Di z(k, V3(W1 - .228f, 1.68f, -1.85f), -PI / 2); k.tulis("TARIF\nPOTONG  12.000\nJENGGOT  5.000\nPIJAT  5.000", V3(), .84f, .56f, W(0x5a1416), "tebal"); }
+			d.titik["cermin_cukur"] = k.dunia(V3(3.2f, 1.525f, -dalam_toko + .036f));
 			// Tiang cukur berputar.
 			k.silinder("lampu", Color(1, .95f, .9f, .12f), V3(x1 - .1f, 1.3f, .14f), V3(x1 - .1f, 1.9f, .14f), .07f, .07f, 16); for (int i = 0; i < 6; i++) k.pipa("plastik", i & 1 ? W(0xb3171c) : W(0x1d3f8a), { V3(x1 - .1f + .072f * std::cos(i * 1.05f), 1.3f, .14f + .072f * std::sin(i * 1.05f)), V3(x1 - .1f + .072f * std::cos(i * 1.05f + 2), 1.6f, .14f + .072f * std::sin(i * 1.05f + 2)), V3(x1 - .1f + .072f * std::cos(i * 1.05f + 4), 1.9f, .14f + .072f * std::sin(i * 1.05f + 4)) }, .012f, 5, 6);
 			neon(k, tengah, 2.75f, -1.4f, 1.2f, 2.0f, PUTIH_HANGAT, true); d.tambah(k, "jual", V3(2.2f, B, -1.3f), .4f, "cukur");
@@ -323,7 +340,7 @@ void bangun_gang(Node3D *akar, Dunia &d) {
 		{ muka_utara(37.1f), { 7.6f, 9, 3, TUTUP, "bata", 0xffffff, "KOS EXCLUSIVE", 0x3a2a1c, 0xe9cf95, 0x4b4b45, 1, 11 } },
 		// Sisi selatan.
 		{ muka_selatan(-43), { 7, 9, 2, TUTUP, "plester_tua", 0xcfc4a8, "TOKO BANGUNAN SUBUR", 0xd9c24a, 0x7c1d16, 0x55606a, 0, 13 } },
-		{ muka_selatan(-34), { 9, 9, 2, MAKAN, "plester", 0xbfa988, "MIE AYAM BANG JAGO", 0xa52318, 0xffe38a, 0x9c2c22, 0, 14, "tebal" } },
+		{ muka_selatan(-34), { 9, 9, 2, MAKAN, "plester", 0xbfa988, "WARUNG MAKAN MAS JONO", 0xa52318, 0xffe38a, 0x9c2c22, 0, 14, "tebal" } },
 		{ muka_selatan(-25), { 6.6f, 9, 3, RUMAH, "plester_kuning", 0xf0e6c8, "", 0, 0, 0, 1, 15 } },
 		{ muka_selatan(-18), { 7, 9, 2, MAKAN, "plester", 0xb7bfa2, "GEPREK TETEH NENG", 0xe0711c, 0xfff3d8, 0x3f6b46, 0, 17, "tangan" } },
 		{ muka_selatan(-10), { 8, 9, 3, RUMAH, "plester_biru", 0xffffff, "", 0, 0, 0, 2, 18 } },
@@ -396,8 +413,7 @@ void bangun_gang(Node3D *akar, Dunia &d) {
 	for (float x : { -40.f, -27.f, -12.f, 21.f }) { V3 p(x, 5.6f, -4.5f), q(x + 1.5f, 5.5f, 4.5f); kabel(k, p, q, .5f, .006f); for (int i = 1; i < 18; i++) { float t = i / 18.f; V3 o = p.lerp(q, t) - V3(0, .5f * 4 * t * (1 - t) * .82f, 0); Color c = W(BARANG[i * 5 % 10]).lerp(W(0x888888), .3f); k.segi3("terpal", c, o + V3(0, 0, -.1f), o + V3(.03f, -.26f, 0), o + V3(0, 0, .1f)); } }
 	// Motor parkir.
 	k.jadi();
-	const uint32_t CAT[] = { 0x8d1418, 0x15171a, 0xd8dadb, 0x1d3f7a, 0x2c4a3a }; Node3D *contoh[5];
-	for (int i = 0; i < 5; i++) { Kit m(memnew(Node3D)); bangun_motor(m, W(CAT[i])); m.jadi(); contoh[i] = m.akar; }
+	Node3D *contoh[5]; for (int i = 0; i < 5; i++) contoh[i] = motor_warga(i);
 	const float P[][3] = { { -45.5f, -3.95f, .2f }, { -36.6f, -3.9f, -.2f }, { -34.7f, -3.9f, .1f }, { -29.8f, -3.9f, .15f }, { -23.9f, -3.9f, -.1f }, { -23.0f, -3.9f, .05f }, { -22.1f, -3.9f, .1f }, { -15.0f, -3.9f, 0 }, { -40.5f, 3.9f, 3.0f }, { -39.4f, 3.9f, 3.2f }, { -23.f, 3.9f, 3.1f }, { -17.f, 3.9f, 3.3f }, { 1, 3.9f, 3 }, { 9.f, 3.9f, 3.2f }, { 17, 3.9f, 3.1f }, { 18.6f, -3.9f, .1f }, { 26, -3.9f, 0 }, { 24, 3.9f, 3 }, { -32.9f, 7.4f, .1f }, { 15.6f, -25.6f, -1.2f }, { 15.6f, -24.5f, -1.4f }, { -5.6f, -25.5f, 1.4f } };
 	int no = 0;
 	for (auto &p : P) { Node3D *m = Object::cast_to<Node3D>(contoh[no++ % 5]->duplicate()); m->set_transform(Transform3D(Basis(V3(0, 1, 0), p[2]) * Basis(V3(0, 0, 1), -.12f), V3(p[0], tinggi(p[0], 9) + (std::abs(p[1]) < 4.2f ? .06f : 0), p[1]))); akar->add_child(m); k.padat_putar(V3(p[0], .6f, p[1]), V3(.6f, 1.2f, 1.7f), p[2]); }

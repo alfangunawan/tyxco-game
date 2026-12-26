@@ -24,6 +24,9 @@ const std::map<std::string, Rupa> RUPA = {
 	{ "genteng", { "clay_roof_tiles_02", .55f, .2f, .75f, 1.3f, .9f, 0 } },
 	{ "seng", { "corrugated_iron_02", .5f, .5f, .8f, 1.2f, .8f, .4f } },
 	{ "seng_karat", { "rusty_corrugated_iron", .5f, .2f, .7f, 1.2f, .9f, .2f } },
+	{ "aspal", { "asphalt_04", .4f, .5f, .5f, 1.1f, .85f, 0 } },
+	{ "paving", { "interlocking_concrete_pavers", .5f, .5f, .5f, 1.1f, .85f, 0 } },
+	{ "becek", { "asphalt_04", .4f, .3f, .2f, .35f, .12f, 0 } },
 	{ "ubin", { "floor_tiles_06", .6f, .5f, .1f, .8f, .55f, 0 } },
 	{ "ubin_kotor", { "dirty_tiles", .6f, .4f, .2f, .9f, .7f, 0 } },
 	{ "keramik", { "square_tiled_wall", .8f, .7f, .1f, .8f, .5f, 0 } },
@@ -49,9 +52,10 @@ Vector3 rata_rata(const Ref<Texture2D> &t) {
 
 Ref<Material> buat(const std::string &nama) {
 	auto *muat = ResourceLoader::get_singleton();
-	auto it = RUPA.find(nama);
-	if (it != RUPA.end()) {
-		const Rupa &r = it->second;
+	const Rupa *rupa = nullptr; if (auto it = RUPA.find(nama); it != RUPA.end()) rupa = &it->second;
+	else if (muat->exists(String("res://aset/tekstur/") + nama.c_str() + "_diff.jpg")) { static std::map<std::string, Rupa> lain; auto q = lain.emplace(nama, RUPA.at("semen")).first; q->second.tex = q->first.c_str(); rupa = &q->second; } // nama berkas tekstur langsung juga boleh
+	if (rupa) {
+		const Rupa &r = *rupa;
 		Ref<ShaderMaterial> m; m.instantiate();
 		m->set_shader(muat->load("res://shader/permukaan.gdshader"));
 		String dasar = String("res://aset/tekstur/") + r.tex;

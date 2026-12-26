@@ -15,8 +15,10 @@ public:
 	void lapis(const std::string &nama, float keras, float laju = 1.2f);
 	/** Sumber tetap di dunia yang berulang, ikut mati saat listrik padam. */
 	void sumber(const std::string &nama, V3 p, float keras, float jangkau);
+	/** Sumber berulang yang bisa dipindah dan dikeraskan sewaktu-waktu (mesin motor, pemutar kaset). */
+	void sumber_tetap(const std::string &nama, V3 p, float keras, float jangkau, float nada = 1);
 	/** Suara tokoh untuk satu kalimat dari aset/dialog. Mengembalikan panjangnya, 0 bila belum dibuat. */
-	float dialog(const std::string &siapa, const std::string &teks); void diam_dialog() { mulut->stop(); }
+	float dialog(const std::string &siapa, const std::string &teks); void diam_dialog() { mulut->stop(); usai_bicara = 0; } bool tokoh_bersuara = true; float jam = 0, usai_bicara = 0; float sisa_bicara() const { return usai_bicara - jam; } String kini_bicara; bool ada_tokoh() const;
 	bool bicara() const { return mulut->is_playing(); }
 	void maju(float dt, float hidup);
 	void bisu(bool ya);
@@ -32,7 +34,8 @@ private:
 	struct Sumber { AudioStreamPlayer3D *p; float keras; };
 	std::map<std::string, Ref<AudioStream>> isi;
 	std::map<std::string, Lapis> lapisan;
-	std::vector<Sumber> tetap;
+	std::vector<Sumber> tetap; struct Gerak { AudioStreamPlayer3D *p; float kini, mau; }; std::map<std::string, Gerak> gerak_;
 	std::vector<AudioStreamPlayer *> datar; std::vector<AudioStreamPlayer3D *> ruang;
-	AudioStreamPlayer *mulut; Node *induk; int a = 0, b = 0; Ref<AudioEffectReverb> gema; Ref<AudioEffectLowPassFilter> redam; float g_kini = 0, r_kini = 0;
+	AudioStreamPlayer *mulut; Node *induk; int a = 0, b = 0; Ref<AudioEffectReverb> gema, gema_mulut; Ref<AudioEffectLowPassFilter> redam; float g_kini = 0, r_kini = 0;
+	void beri_jalan(float dt); int jalur_latar = 0; float latar = -60, turun = 0;
 };

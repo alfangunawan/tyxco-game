@@ -56,6 +56,8 @@ public:
 
 	/** Model Poly Haven. `badan`: beri tabrakan seukuran kotaknya. */
 	Node3D *model(const std::string &id, V3 p, float putar = 0, float skala = 1, bool badan = false, bool bayangan = true);
+	/** Benda buatan sendiri dari aset/benda. Tidak pernah nullptr: bila berkasnya belum ada, simpul kosong. */
+	Node3D *benda(const std::string &id, V3 p, float putar = 0, float skala = 1, bool badan = false, bool bayangan = true);
 	Light3D *lampu(V3 p, Color c, float terang, float jangkau, bool bayangan = false, float kedip = 0);
 	/** Lampu sorot ke arah `ke` (lokal). */
 	Light3D *sorot(V3 p, V3 ke, Color c, float terang, float jangkau, float sudut, bool bayangan = true, float kedip = 0);
@@ -76,10 +78,20 @@ private:
 	void bentuk(V3 ukuran, Transform3D t, bool kamera);
 };
 
+/** Salinan aset/benda/<id>.glb. `ada` (boleh kosong) menerima apakah berkasnya ada. */
+Node3D *muat_benda(const std::string &id, bool *ada = nullptr);
+/** Simpul bernama di bawah `n`, atau nullptr. */
+Node3D *cari_simpul(Node *n, const std::string &nama);
+/** Mengunjungi semua mesh di bawah `n`. */
+void tiap_mesh(Node *n, const std::function<void(MeshInstance3D *)> &f);
+/** Kotak batas semua mesh, di ruang induk `n`. */
+AABB kotak_batas(Node *n, Transform3D t);
+
 /** Melingkupkan bingkai lokal sementara. */
 struct Di {
 	Kit &k; Transform3D lama;
 	Di(Kit &kit, V3 p, float putar = 0) : k(kit), lama(kit.di) { k.di = lama * Transform3D(Basis(V3(0, 1, 0), putar), p); }
 	~Di() { k.di = lama; }
 };
+constexpr uint32_t LAPIS_KECIL = 1u << 16; /* lapis gambar benda kecil dan warga: tampak dan bercahaya biasa, hanya tidak masuk bayangan bulan */
 constexpr int LAPIS_KAMERA = 1, LAPIS_LANGKAH = 2, LAPIS_ORANG = 4;

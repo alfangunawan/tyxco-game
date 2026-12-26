@@ -281,8 +281,9 @@ void Kit::padat(float x0, float x1, float y0, float y1, float z0, float z1, bool
 void Kit::padat_putar(V3 p, V3 u, float putar, bool kamera) { bentuk(u, Transform3D(Basis(V3(0, 1, 0), putar), p), kamera); }
 
 static std::map<std::string, Ref<PackedScene>> pustaka;
-void lepas_kit() { pustaka.clear(); semua_lampu().clear(); semua_lantai().clear(); }
-static AABB kotak_batas(Node *n, Transform3D t) {
+static void lepas_benda();
+void lepas_kit() { pustaka.clear(); lepas_benda(); semua_lampu().clear(); semua_lantai().clear(); }
+AABB kotak_batas(Node *n, Transform3D t) {
 	AABB hasil; bool ada = false;
 	if (auto *d = Object::cast_to<Node3D>(n)) t = t * d->get_transform();
 	if (auto *m = Object::cast_to<MeshInstance3D>(n)) { hasil = t.xform(m->get_aabb()); ada = true; }
@@ -310,11 +311,29 @@ Node3D *Kit::model(const std::string &id, V3 p, float putar, float skala, bool b
 	return n;
 }
 
+static std::map<std::string, Ref<PackedScene>> pustaka_benda;
+void tiap_mesh(Node *n, const std::function<void(MeshInstance3D *)> &f) { if (auto *m = Object::cast_to<MeshInstance3D>(n)) f(m); for (int i = 0; i < n->get_child_count(); i++) tiap_mesh(n->get_child(i), f); }
+Node3D *cari_simpul(Node *n, const std::string &nama) { if (String(n->get_name()) == String(nama.c_str())) return Object::cast_to<Node3D>(n); for (int i = 0; i < n->get_child_count(); i++) if (Node3D *q = cari_simpul(n->get_child(i), nama)) return q; return nullptr; }
+Node3D *muat_benda(const std::string &id, bool *ada) {
+	auto it = pustaka_benda.find(id);
+	if (it == pustaka_benda.end()) { String f = String("res://aset/benda/") + id.c_str() + ".glb"; Ref<PackedScene> p; if (ResourceLoader::get_singleton()->exists(f)) p = ResourceLoader::get_singleton()->load(f); else UtilityFunctions::print(String("[benda] belum ada: ") + id.c_str()); it = pustaka_benda.emplace(id, p).first; }
+	if (ada) *ada = it->second.is_valid();
+	return it->second.is_valid() ? Object::cast_to<Node3D>(it->second->instantiate()) : memnew(Node3D);
+}
+static void lepas_benda() { pustaka_benda.clear(); }
+Node3D *Kit::benda(const std::string &id, V3 p, float putar, float skala, bool badan, bool bayangan) {
+	bool ada; Node3D *n = muat_benda(id, &ada); AABB b; if (badan && ada) b = kotak_batas(n, Transform3D()); n->set_transform(di * letak(p, putar, skala)); akar->add_child(n);
+	// Benda kecil tidak dilukis dari jauh dan tidak ikut bayangan bulan (LAPIS_KECIL).
+	tiap_mesh(n, [&](MeshInstance3D *g) { if (!bayangan) g->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF); float besar = g->get_aabb().size.length() * g->get_scale().x * skala; if (besar < .6f) g->set_visibility_range_end(24); else if (besar < 1.5f) g->set_visibility_range_end(44); if (besar < 1.8f) g->set_layer_mask(LAPIS_KECIL); });
+	if (badan && ada) { V3 u = b.size * skala; bentuk(u, letak(p, putar, 1) * Transform3D(Basis(), (b.position + b.size / 2) * skala), u.y > 1.6f); }
+	return n;
+}
+
 static void daftar(Light3D *l, Color c, float terang, bool bayangan, float kedip) {
 	Color s = c.linear_to_srgb(); s.a = 1;
 	l->set_color(s); l->set_param(Light3D::PARAM_ENERGY, terang); l->set_param(Light3D::PARAM_SPECULAR, .8f); l->set_param(Light3D::PARAM_SIZE, .06f);
 	l->set_shadow(bayangan); l->set_param(Light3D::PARAM_SHADOW_NORMAL_BIAS, 1.2f); l->set_param(Light3D::PARAM_SHADOW_BIAS, .04f);
-	l->set_enable_distance_fade(true); l->set_distance_fade_begin(38); l->set_distance_fade_length(10); l->set_distance_fade_shadow(20);
+	l->set_enable_distance_fade(true); l->set_distance_fade_begin(38); l->set_distance_fade_length(10); l->set_distance_fade_shadow(18);
 	semua_lampu().push_back({ l, terang, kedip, float(semua_lampu().size()) * 1.7f });
 }
 Light3D *Kit::lampu(V3 p, Color c, float terang, float jangkau, bool bayangan, float kedip) {
