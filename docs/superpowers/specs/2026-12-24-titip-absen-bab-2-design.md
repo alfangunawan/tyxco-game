@@ -24,13 +24,13 @@ Kos Putri Seruni: tiga lantai, lorong melingkar mengelilingi lubang cahaya tempa
 ## Mekanik
 | Mekanik | Tombol | Imbalan | Akibat |
 |---|---|---|---|
-| Bersembunyi di lemari dan kolong ranjang | E | Aman | Ketahuan bila ia melihatmu masuk |
+| Bersembunyi di lemari dan kolong ranjang | E | Aman | Dibuka bila ia melihatmu masuk, atau bila tempat itu sudah dua kali menyelamatkanmu darinya |
 | Menahan napas | Spasi | Tidak terdengar | Habis dalam 6 detik |
 | Mengendap | Ctrl | Hampir tanpa bunyi | Lambat |
 | Lari | Shift | Lebih cepat darinya | Tenaga habis, bunyi terdengar satu lantai |
 | Melempar sandal | X atau klik kanan | Memancingnya ke tempat lain | Jumlah terbatas |
 | Kamera HP | Q | Melihat yang tidak tampak oleh mata | Jalan melambat |
-| Lampu kilat | klik saat kamera naik | Menghentikannya 3 detik | Isi ulang 14 detik |
+| Lampu kilat | klik saat kamera naik | Menghentikannya 3,4 detik, makin singkat tiap dipakai (paling sedikit 1,2) | Isi ulang 14 detik. Pulih setelah tertangkap |
 | Menutup pintu | E | Menahannya sebentar | Bunyi |
 | Garpit | G | Rasa takut turun, tangan tenang | Baunya memancing dia |
 | Panggilan nama | E atau diam | | Kalau dijawab, dia datang |
