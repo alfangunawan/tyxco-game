@@ -1,0 +1,28 @@
+﻿TITIP ABSEN
+Game horor orang pertama, lima bab. Suara dan teks bahasa Indonesia.
+
+CARA MAIN
+1. Klik kanan berkas ZIP, pilih "Extract All" / "Ekstrak Semua". Jangan main dari dalam ZIP.
+2. Buka folder TitipAbsen, klik dua kali TitipAbsen.exe.
+3. Kalau muncul layar biru "Windows protected your PC", itu karena game ini tidak punya
+   sertifikat penerbit. Pilih "More info" lalu "Run anyway", hanya kalau kamu mendapat
+   berkas ini langsung dari pembuatnya.
+4. Mulai pertama butuh satu sampai dua menit di layar hitam bertulisan jam. Jangan ditutup.
+   Berikutnya lebih cepat.
+
+KENDALI
+WASD jalan, Shift lari, Ctrl mengendap, tetikus melihat
+E bicara dan memakai benda, F senter, Tab HP, Q kamera HP
+Spasi menahan napas, H menjawab "hadir", X melempar pancingan, G garpit
+Klik kiri tahan + gerak tetikus untuk tugas tangan
+Esc jeda dan pengaturan (volume, suara tokoh, grafis), F11 layar penuh
+
+KOMPUTER
+Windows 10 atau 11 64-bit dengan Direct3D 12, sisa ruang sekitar 2,5 GB, kartu grafis dengan memori
+4 GB atau lebih. Kalau patah-patah, tekan Esc lalu ubah Grafis ke "Seimbang" atau "Hemat".
+
+PERINGATAN
+Berisi adegan kejutan, suara keras mendadak, lampu berkedip, dan tema kehilangan.
+Semua tokoh rekaan. Paling enak malam hari, pakai headphone.
+
+Daftar pembuat musik, bunyi, dan aset ada di lisensi/KREDIT.txt.
